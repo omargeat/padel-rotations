@@ -212,16 +212,16 @@ function renderEleves(keep=false){
    el.map((e,i)=>{const d=e.cote-e.niv0;return`<tr><td class="n rk">${i+1}</td><td><input class="nmi" data-en="${esc(e.id)}" value="${esc(e.nom)}" aria-label="Nom"></td><td class="n"><input class="lv${e.todo?' todo':''}" data-el="${esc(e.id)}" inputmode="decimal" enterkeyhint="next" value="${e.todo?'':f1(e.cote)}" placeholder="?" aria-label="Niveau de ${esc(e.nom)}"></td><td class="x"><div class="xf"><span class="${d>0.05?'up':d<-0.05?'dn':''}">${Math.abs(d)<0.05?'=':sgn(d)} <small>(départ ${f1(e.niv0)})</small></span><span>${played[e.id]||0} séance${(played[e.id]||0)>1?'s':''}</span><span><button class="mini" data-fi="${esc(e.id)}">Fiche</button> <button class="mini" data-rm="${esc(e.id)}">Retirer</button></span></div></td></tr>`}).join('')+`</tbody></table></div>`:'<p class="hint">Aucun élève pour l\'instant : ajoutez-les ci-dessous.</p>'}</div>
    <div class="card"><h2>Importer la liste des inscrits</h2>
      <label for="a-file">Fichier Excel ou CSV (.xlsx, .xls, .csv)</label><input id="a-file" type="file" accept=".xlsx,.xls,.ods,.csv,.txt">
-     <label for="a-list" style="margin-top:12px">… ou collez ici ce que vous avez copié (cellules Excel, liste Pronote, mail…)</label><textarea id="a-list" placeholder="Sélectionnez les cellules dans Excel, Copier, puis Coller ici"></textarea>
+     <label for="a-list" style="margin-top:12px">… ou collez ici ce que vous avez copié (cellules Excel, liste Pronote, mail…). Seuls le prénom et l'initiale du nom seront conservés.</label><textarea id="a-list" placeholder="Sélectionnez les cellules dans Excel, Copier, puis Coller ici"></textarea>
      <div id="a-prev" class="imp"></div><span class="msg" id="a-msg" role="status"></span></div>
-   <div class="card"><h2>Ajouter un élève</h2><div class="row"><div style="grid-column:span 2"><label for="a-nom">Nom</label><input id="a-nom" autocomplete="off" placeholder="Prénom Nom"></div><div><label for="a-lv">Niveau padel</label><input id="a-lv" inputmode="decimal" placeholder="ex. 4,5"></div></div>
+   <div class="card"><h2>Ajouter un élève</h2><div class="row"><div style="grid-column:span 2"><label for="a-nom">Nom</label><input id="a-nom" autocomplete="off" placeholder="Prénom Nom (seule l'initiale du nom est gardée)"></div><div><label for="a-lv">Niveau padel</label><input id="a-lv" inputmode="decimal" placeholder="ex. 4,5"></div></div>
    <div class="acts" style="margin-top:10px"><button class="btn pri" id="a-add">Ajouter</button></div></div>`;
   $('g-nom').oninput=e=>{g.nom=e.target.value;touch('groupes',g);renderGroupSel()};
   $('g-del').onclick=e=>{const b=e.target,ns=Object.values(store.sessions).filter(s=>s.gid===g.id).length;
     if(!b.classList.contains('warn')){b.classList.add('warn');b.textContent='Oui, supprimer définitivement';$('g-delmsg').textContent=`« ${g.nom} » sera supprimé avec ses ${g.eleves.length} élève${g.eleves.length>1?'s':''} et ${ns} séance${ns>1?'s':''}. Cliquez à nouveau pour confirmer.`;
       setTimeout(()=>{if(b.isConnected){b.classList.remove('warn');b.textContent='Supprimer ce groupe';$('g-delmsg').textContent=''}},6000);return}
     for(const s of Object.values(store.sessions))if(s.gid===g.id)remove('sessions',s.id);remove('groupes',g.id);cg=null;cs=null;saveCur();renderAll();show('eleves')};
-  $('a-add').onclick=()=>{const n=$('a-nom').value.trim();if(!n)return;const v=num($('a-lv').value);addEleves([[n,isFinite(v)&&v<=10?clampL(v):null]]);$('a-nom').value='';$('a-lv').value='';$('a-nom').focus()};
+  $('a-add').onclick=()=>{const t=$('a-nom').value.trim();if(!t)return;const v=num($('a-lv').value);const[p,n]=splitFull(t);const nm=shortBatch([{p,n}],G().eleves.map(e=>e.nom),true)[0];addEleves([[nm,isFinite(v)&&v<=10?clampL(v):null]]);$('a-nom').value='';$('a-lv').value='';$('a-nom').focus()};
   $('a-nom').onkeydown=e=>{if(e.key==='Enter')$('a-add').click()};
   $('a-lv').onkeydown=e=>{if(e.key==='Enter')$('a-add').click()};
   $('e-sort')&&($('e-sort').onclick=()=>renderEleves());
@@ -254,19 +254,35 @@ function preview(rows){
 function impList(){const{rows,hdr,no,pr,lv}=IMP,out=[];
   for(const r of hdr?rows.slice(1):rows){let n=(r[no]||'').trim(),l=null;
     if(IMP.nc===1){const m=n.match(/^(.*?)[\s;,]+(\d+(?:[.,]\d+)?)$/);if(m&&num(m[2])<=10){n=m[1];l=clampL(num(m[2]))}}
-    const p=pr>=0?(r[pr]||'').trim():'';const full=tcase([p,n].filter(Boolean).join(' ')).replace(/\s+/g,' ').trim();
-    if(lv>=0&&isFinite(num(r[lv]))&&num(r[lv])<=10&&num(r[lv])>=1)l=clampL(num(r[lv]));if(full)out.push([full,l])}
+    let p=pr>=0?(r[pr]||'').trim():'';if(pr<0)[p,n]=splitFull(n);
+    if(lv>=0&&isFinite(num(r[lv]))&&num(r[lv])<=10&&num(r[lv])>=1)l=clampL(num(r[lv]));if(p||n)out.push({p:p||n,n:p?n:'',l})}
   return out}
+/* ---- noms courts : « Prénom N. » ---- */
+function splitFull(s){const t=s.trim().split(/\s+/).filter(Boolean),isC=w=>/\p{L}{2}/u.test(w)&&w===w.toUpperCase()&&w!==w.toLowerCase();
+  const caps=t.filter(isC);if(caps.length&&caps.length<t.length)return[t.filter(w=>!isC(w)).join(' '),caps.join(' ')];
+  return t.length>1?[t[0],t.slice(1).join(' ')]:[s.trim(),'']}
+const nkey=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+function shortName(p,n,k){const L=(n||'').replace(/[^\p{L}]/gu,''),pp=tcase(p.trim()).replace(/\s+/g,' ');
+  if(!L)return pp;const i=L.slice(0,k);return pp+' '+i.charAt(0).toUpperCase()+i.slice(1).toLowerCase()+'.'}
+function shortBatch(items,existing,force){const ex=new Set(existing.map(nkey));
+  const l1=items.map(x=>shortName(x.p,x.n,1)),cnt={};l1.forEach(l=>cnt[nkey(l)]=(cnt[nkey(l)]||0)+1);
+  const lab=items.map((x,i)=>{const k=nkey(l1[i]);return cnt[k]>1||(force&&ex.has(k))?shortName(x.p,x.n,2):l1[i]});
+  const used=new Set(force?ex:[]),c2={};lab.forEach(l=>c2[nkey(l)]=(c2[nkey(l)]||0)+1);
+  return lab.map(l=>{let o=l,j=2;if(c2[nkey(l)]>1||used.has(nkey(o)))while(used.has(nkey(o)))o=l+' '+j++;used.add(nkey(o));return o})}
 function drawPrev(){const{rows,hdr,no,pr,lv,nc}=IMP,cols=[...Array(nc).keys()],lab=j=>hdr?`${j+1} · ${rows[0][j]||'(vide)'}`:`Colonne ${j+1} (${(rows[0][j]||'').slice(0,18)})`;
   const opt=(sel,none)=>(none?`<option value="-1"${sel<0?' selected':''}>${none}</option>`:'')+cols.map(j=>`<option value="${j}"${sel===j?' selected':''}>${esc(lab(j))}</option>`).join('');
-  const L=impList(),key=n=>n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[\s]+/).sort().join(' '),have=new Set(G().eleves.map(e=>key(e.nom))),add=L.filter(([n])=>!have.has(key(n))),dup=L.length-add.length;
+  const items=impList(),names=G().eleves.map(e=>e.nom),have=new Set(names.map(nkey)),lab0=shortBatch(items,names,false),isDup=lab0.map(l=>have.has(nkey(l))),dup=isDup.filter(Boolean).length;
+  const keep=items.filter((x,i)=>IMP.force||!isDup[i]),labs=shortBatch(keep,names,true),add=keep.map((x,i)=>[labs[i],x.l]);
   $('a-prev').innerHTML=`<div class="row">${nc>1?`<div><label for="m-no">Nom</label><select id="m-no">${opt(no)}</select></div><div><label for="m-pr">Prénom</label><select id="m-pr">${opt(pr,'— dans la colonne Nom')}</select></div><div><label for="m-lv">Niveau</label><select id="m-lv">${opt(lv,'— saisi ensuite')}</select></div>`:''}</div>
    <label class="chk"><input type="checkbox" id="m-hdr"${hdr?' checked':''}> La première ligne contient les titres des colonnes</label>
-   <p style="margin:12px 0 6px;font-weight:600">Aperçu : ${add.length} élève${add.length>1?'s':''} à ajouter${dup?` · ${dup} déjà inscrit${dup>1?'s':''}, ignoré${dup>1?'s':''}`:''}</p>
+   <p style="margin:12px 0 6px;font-weight:600">Aperçu : ${add.length} élève${add.length>1?'s':''} à ajouter${dup&&!IMP.force?` · ${dup} déjà inscrit${dup>1?'s':''}, ignoré${dup>1?'s':''}`:''}</p>
+   ${dup?`<label class="chk" style="margin-top:0"><input type="checkbox" id="m-force"${IMP.force?' checked':''}> ${dup>1?'Ce sont':'C\'est'} d'autres élèves que ${dup>1?'ceux':'celui'} déjà inscrit${dup>1?'s':''} : ${dup>1?'les':'l\''}ajouter quand même (une lettre de plus au nom pour les distinguer)</label>`:''}
+   <p class="hint" style="margin:0 0 8px">Seuls le prénom et l'initiale du nom sont conservés.</p>
    <div class="scroll"><table><tbody>${add.slice(0,6).map(([n,l])=>`<tr><td>${esc(n)}</td><td class="n">${l==null?'<span class="dn">niveau à saisir</span>':f1(l)}</td></tr>`).join('')}${add.length>6?`<tr><td colspan="2" style="color:var(--mut)">… et ${add.length-6} autre${add.length-6>1?'s':''}</td></tr>`:''}</tbody></table></div>
    <div class="acts"><button class="btn pri" id="m-ok"${add.length?'':' disabled'}>Ajouter ${add.length} élève${add.length>1?'s':''}</button><button class="btn" id="m-cancel">Annuler</button></div>`;
   for(const[k,f]of[['m-no','no'],['m-pr','pr'],['m-lv','lv']])if($(k))$(k).onchange=e=>{IMP[f]=+e.target.value;drawPrev()};
   $('m-hdr').onchange=e=>{IMP.hdr=e.target.checked;drawPrev()};
+  if($('m-force'))$('m-force').onchange=e=>{IMP.force=e.target.checked;drawPrev()};
   $('m-cancel').onclick=()=>{IMP=null;$('a-list').value='';$('a-file').value='';$('a-prev').innerHTML=''};
   $('m-ok').onclick=()=>{IMP=null;addEleves(add);const f=document.querySelector('.lv.todo');if(f)f.focus()};
 }
