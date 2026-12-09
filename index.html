@@ -263,15 +263,24 @@ function splitFull(s){const t=s.trim().split(/\s+/).filter(Boolean),isC=w=>/\p{L
   return t.length>1?[t[0],t.slice(1).join(' ')]:[s.trim(),'']}
 const nkey=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
 function shortName(p,n,k){const L=(n||'').replace(/[^\p{L}]/gu,''),pp=tcase(p.trim()).replace(/\s+/g,' ');
-  if(!L)return pp;const i=L.slice(0,k);return pp+' '+i.charAt(0).toUpperCase()+i.slice(1).toLowerCase()+'.'}
-function shortBatch(items,existing,force){const ex=new Set(existing.map(nkey));
-  const l1=items.map(x=>shortName(x.p,x.n,1)),cnt={};l1.forEach(l=>cnt[nkey(l)]=(cnt[nkey(l)]||0)+1);
-  const lab=items.map((x,i)=>{const k=nkey(l1[i]);return cnt[k]>1||(force&&ex.has(k))?shortName(x.p,x.n,2):l1[i]});
-  const used=new Set(force?ex:[]),c2={};lab.forEach(l=>c2[nkey(l)]=(c2[nkey(l)]||0)+1);
-  return lab.map(l=>{let o=l,j=2;if(c2[nkey(l)]>1||used.has(nkey(o)))while(used.has(nkey(o)))o=l+' '+j++;used.add(nkey(o));return o})}
+  if(!L)return pp;const i=L.slice(0,k);return pp+' '+i.charAt(0).toUpperCase()+i.slice(1).toLowerCase()+(k<L.length?'.':'')}
+const lt=s=>nkey((s||'').replace(/[^\p{L}]/gu,''));
+function parseLabel(s){const m=s.match(/^(\S+(?:\s\S+)*?)\s+(\p{L}[\p{L}'’-]*)\.?(?:\s+\d+)?$/u);return m?{p:nkey(m[1]),l:lt(m[2])}:{p:nkey(s),l:''}}
+function isKnown(x,existing){const a={p:nkey(tcase(x.p)),l:lt(x.n)};return existing.map(parseLabel).some(o=>o.p===a.p&&(o.l?a.l.startsWith(o.l):!a.l))}
+function shortBatch(items,existing,force){
+  const cp=(a,b)=>{let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;return i};
+  const ex=force?existing.map(parseLabel):[];
+  const me=items.map(x=>({p:nkey(tcase(x.p)),l:lt(x.n)}));
+  const lab=items.map((x,i)=>{const a=me[i];let k=1;
+    const others=[...me.filter((o,j)=>j!==i),...ex].filter(o=>o.p===a.p);
+    for(const o of others){const c=cp(a.l,o.l);if(c>=Math.min(k,a.l.length)||(o.l.length&&c>=k-1&&o.l.slice(0,k)===a.l.slice(0,k)))k=Math.max(k,c+1)}
+    return shortName(x.p,x.n,Math.min(Math.max(k,1),Math.max(a.l.length,1)))});
+  const used=new Set(force?existing.map(nkey):[]);
+  return lab.map(l=>{let o=l,j=2;while(used.has(nkey(o)))o=l+' '+j++;used.add(nkey(o));return o})}
 function drawPrev(){const{rows,hdr,no,pr,lv,nc}=IMP,cols=[...Array(nc).keys()],lab=j=>hdr?`${j+1} · ${rows[0][j]||'(vide)'}`:`Colonne ${j+1} (${(rows[0][j]||'').slice(0,18)})`;
   const opt=(sel,none)=>(none?`<option value="-1"${sel<0?' selected':''}>${none}</option>`:'')+cols.map(j=>`<option value="${j}"${sel===j?' selected':''}>${esc(lab(j))}</option>`).join('');
-  const items=impList(),names=G().eleves.map(e=>e.nom),have=new Set(names.map(nkey)),lab0=shortBatch(items,names,false),isDup=lab0.map(l=>have.has(nkey(l))),dup=isDup.filter(Boolean).length;
+  const seen=new Set(),items=impList().filter(x=>{const k=nkey(tcase(x.p))+'|'+lt(x.n);if(seen.has(k))return false;seen.add(k);return true});
+  const names=G().eleves.map(e=>e.nom),isDup=items.map(x=>isKnown(x,names)),dup=isDup.filter(Boolean).length;
   const keep=items.filter((x,i)=>IMP.force||!isDup[i]),labs=shortBatch(keep,names,true),add=keep.map((x,i)=>[labs[i],x.l]);
   $('a-prev').innerHTML=`<div class="row">${nc>1?`<div><label for="m-no">Nom</label><select id="m-no">${opt(no)}</select></div><div><label for="m-pr">Prénom</label><select id="m-pr">${opt(pr,'— dans la colonne Nom')}</select></div><div><label for="m-lv">Niveau</label><select id="m-lv">${opt(lv,'— saisi ensuite')}</select></div>`:''}</div>
    <label class="chk"><input type="checkbox" id="m-hdr"${hdr?' checked':''}> La première ligne contient les titres des colonnes</label>

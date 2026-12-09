@@ -16,6 +16,6 @@ Ouvrir la page (GitHub Pages) sur un téléphone, une tablette ou un ordinateur 
 
 Dans cette version, les données restent **dans le navigateur de l'appareil utilisé** (stockage local). Utiliser toujours le même appareil et le même navigateur ; vider les données du navigateur efface les groupes.
 
-Par discrétion, l'appli ne garde que le prénom et l'initiale du nom (« Olivier M. »), deux lettres en cas de doublon, quel que soit le fichier importé.
+Par discrétion, l'appli ne garde que le prénom et l'initiale du nom (« Olivier M. »), avec autant de lettres du nom que nécessaire pour distinguer deux élèves de même prénom, quel que soit le fichier importé.
 
 Un seul fichier : `index.html`, sans installation.
