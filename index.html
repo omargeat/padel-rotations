@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Padel – rotations</title>
+<meta name="claude:search" content="Application de padel pour l'EPS : liste des élèves inscrits avec leur niveau padel de 1 à 10, séance du jour avec les présents, génération des rotations en double façon americano (partenaires qui tournent, repos équitables, matchs équilibrés en niveau, mixité), saisie des jeux et classement. À la fin de chaque séance, les niveaux des élèves s'ajustent d'après les résultats, façon Elo. Look de terrain de padel bleu avec lignes blanches.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: concret, sportif, utilisable au bord du terrain sur téléphone.
+   IDEA: le tableau de rotation affiché au mur du club de padel, avec la feuille d'inscrits du semestre.
+   PICTURE: les cartes de tour : terrains, duos, score en gros chiffres, banc des remplaçants.
+   COLOUR and TYPE: bleu terrain, lignes blanches, jaune balle ; Barlow Condensed pour chiffres et titres.
+   LAYOUT: bandeau terrain + 4 onglets, une colonne calme, tours en grille qui passe en une colonne sur téléphone. */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f6,#0b131c);--ink:light-dark(#13202d,#e8eef4);--mut:light-dark(#5a6878,#9aabbc);--card:light-dark(#fff,#142130);--bd:light-dark(#d5dde6,#24364a);--court:#12406b;--court2:#0d3155;--acc:#e3f04b;--a:#2f7de1;--b:#e8505b;--up:light-dark(#1d7a44,#7ddc9f);--dn:light-dark(#b8323c,#ff9aa2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Barlow Condensed",Barlow,sans-serif}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1040px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--court);color:#fff;position:relative;overflow:hidden}
+header::before{content:"";position:absolute;inset:14px max(3vw,10px) -40px;border:3px solid rgba(255,255,255,.5);border-bottom:0;pointer-events:none}
+header::after{content:"";position:absolute;left:max(3vw,10px);right:max(3vw,10px);top:62%;border-top:3px solid rgba(255,255,255,.3);pointer-events:none}
+.hd{position:relative;padding:32px 0 0;display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:clamp(34px,6vw,50px);line-height:1.05}
+.sub{margin:4px 0 0;color:#cfe0f2}
+.pick{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.pick label{color:#cfe0f2;font-size:13px;margin:0}
+.pick select{min-height:44px;border-radius:10px;border:0;padding:8px 10px;background:#fff;color:#13202d;max-width:240px}
+.pick button{min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;padding:8px 14px;cursor:pointer;font-weight:600}
+#sync{font-size:13px;color:#cfe0f2;position:relative;margin-top:8px}
+nav{position:relative;display:flex;gap:6px;margin-top:14px;overflow-x:auto}
+nav button{flex:none;border:0;background:var(--court2);color:#cfe0f2;padding:12px 16px;min-height:46px;border-radius:10px 10px 0 0;font-weight:600;cursor:pointer}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+</style>
+<header><div class="wrap">
+  <div class="hd">
+    <div><h1>Padel – rotations</h1><p class="sub">Élèves inscrits, rotations en double, niveaux qui s'ajustent séance après séance.</p></div>
+    <div class="pick"><div><label for="g-sel">Groupe</label><br><select id="g-sel"></select></div><button id="g-new">+ Nouveau groupe</button></div>
+  </div>
+  <div id="sync">Connexion…</div>
+  <nav role="tablist">
+    <button role="tab" data-v="eleves" aria-selected="true">1. Élèves inscrits</button>
+    <button role="tab" data-v="seance" aria-selected="false">2. Séance du jour</button>
+    <button role="tab" data-v="plan" aria-selected="false">3. Matchs &amp; scores</button>
+    <button role="tab" data-v="rank" aria-selected="false">4. Classement &amp; niveaux</button>
+    <button role="tab" data-v="fiche" aria-selected="false">5. Fiche élève</button>
+  </nav>
+</div></header>
+
+<style>
+main{padding:22px 0 60px}
+.view[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:18px}
+.card+.card{margin-top:14px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:block;font-size:14px;font-weight:600;color:var(--mut);margin-bottom:4px}
+input,select,textarea{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}
+textarea{min-height:110px;resize:vertical}
+h2{margin:0 0 10px;font-size:24px;line-height:1.1}
+.hint{margin:8px 0 0;font-size:14px;color:var(--mut)}
+.seg{display:flex;border:1px solid var(--bd);border-radius:10px;overflow:hidden}
+.seg button{flex:1;min-height:46px;border:0;background:var(--bg);cursor:pointer;font-weight:600;padding:6px 8px;line-height:1.2}
+.seg button[aria-pressed=true]{background:var(--court);color:#fff}
+.cnt{display:flex;align-items:center;gap:6px}
+.cnt button{width:46px;height:46px;flex:none;border-radius:10px;border:1px solid var(--bd);background:var(--bg);font-size:22px;cursor:pointer}
+.cnt input{text-align:center;font:700 26px "Barlow Condensed",sans-serif;padding:4px}
+.btn{min-height:48px;padding:10px 20px;border-radius:10px;border:1px solid var(--bd);background:var(--card);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--court);color:#fff;border-color:var(--court);font-size:17px;padding-inline:26px}
+.btn.warn{background:#b8323c;border-color:#b8323c;color:#fff}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+.msg{font-weight:600;color:var(--mut)}
+.empty{padding:30px;text-align:center;color:var(--mut);background:var(--card);border:1px dashed var(--bd);border-radius:14px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:start;vertical-align:middle}
+th{font-size:14px;color:var(--mut);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.rk{font:700 22px "Barlow Condensed",sans-serif}
+.up{color:var(--up);font-weight:600}.dn{color:var(--dn);font-weight:600}
+.mini{min-height:44px;padding:6px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--bg);cursor:pointer}
+.mini.danger{color:var(--b);border-color:var(--b)}
+.lv.todo{border:2px dashed #f08a24;background:light-dark(#fff6ea,#2e2414)}
+.imp{margin-top:12px}.imp table{font-size:14px}.imp td,.imp th{padding:6px 8px}
+.lv{width:76px;text-align:center;font:700 20px "Barlow Condensed",sans-serif;padding:6px}
+.nmi{min-width:140px}
+.info{margin-top:12px;padding:12px 14px;border-radius:10px;background:light-dark(#e6eef7,#1a2c40);font-size:15px}
+.info b{font-family:"Barlow Condensed",sans-serif;font-size:19px}
+.bad{background:light-dark(#fde8e8,#3a1d22)}
+@media(max-width:600px){.el thead{display:none}.el tr{display:grid;grid-template-columns:34px minmax(0,1fr) 76px;gap:6px 8px;padding:10px 0;border-bottom:1px solid var(--bd)}.el td{border:0;padding:0}.el td.x{grid-column:2/-1}}
+.xf{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:14px;color:var(--mut)}
+</style>
+<main class="wrap">
+<section class="view" id="v-eleves"></section>
+
+<style>
+.pres{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:8px;margin-top:10px}
+.pr{display:flex;align-items:center;gap:10px;padding:8px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);cursor:pointer;min-height:48px;font-weight:600;color:var(--ink);margin:0}
+.pr input{width:22px;height:22px;min-height:0;flex:none}
+.pr .lvl{margin-left:auto;font:700 18px "Barlow Condensed",sans-serif;color:var(--mut)}
+.pr.off{opacity:.55}
+.tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--court);color:#fff;white-space:nowrap}.tag.n2{background:#f08a24}
+.chk{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px;color:var(--ink);font-weight:400;cursor:pointer}.chk input{width:22px;height:22px;min-height:0;flex:none;margin-top:2px}
+</style>
+<section class="view" id="v-seance" hidden></section>
+
+<style>
+.tours{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:14px}
+.tour{background:var(--card);border:1px solid var(--bd);border-radius:14px;overflow:hidden}
+.tour.done{opacity:.72}
+.th{background:var(--court);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.th h3{margin:0;font-size:26px}
+.th span{font-size:14px;color:#cfe0f2;white-space:nowrap}
+.match{padding:12px 16px;border-bottom:1px solid var(--bd)}
+.mh{font-size:14px;font-weight:600;color:var(--mut);margin-bottom:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 0 6px 10px;border-left:5px solid var(--a)}
+.duo.b{border-left-color:var(--b)}
+.duo+.duo{margin-top:6px}
+.duo .nm{font-weight:600;line-height:1.25}
+.duo.win .nm::after{content:" ✓";color:#2f9e5b}
+.sc{display:flex;align-items:center;gap:4px}
+.sc button{width:44px;height:44px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);font-size:20px;cursor:pointer}
+.sc input{width:52px;min-height:44px;text-align:center;font:700 26px "Barlow Condensed",sans-serif;padding:0}
+.rest{padding:10px 16px;font-size:15px;color:var(--mut)}
+.rest b{color:var(--ink)}
+.bal{margin-left:auto;font-size:12px;padding:1px 8px;border-radius:999px;white-space:nowrap;background:light-dark(#dff3e6,#173a26);color:light-dark(#1d6b3a,#8fe0ab)}.bal.g1{background:light-dark(#eef2f6,#22303f);color:var(--mut)}.bal.g2{background:light-dark(#fff0d6,#3d2e12);color:light-dark(#8a5a00,#f3c56b)}.bal.g3{background:light-dark(#fde2e4,#3d1a1e);color:light-dark(#a3242f,#ff9aa2)}
+details{margin-top:18px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+</style>
+<section class="view" id="v-plan" hidden>
+  <div class="acts" style="margin:0 0 14px" id="chg-bar"><button class="btn" id="chg-open">Arrivée ou départ en cours de séance</button></div>
+  <div id="chg"></div>
+  <div id="plan"></div>
+  <div class="acts"><button class="btn" id="copy">Copier la liste des matchs</button><button class="btn" id="dl">Télécharger (CSV)</button><span class="msg" id="cpmsg" role="status"></span></div>
+  <details open><summary>Bilan d'équité</summary><div id="equity" style="margin-top:10px"></div></details>
+</section>
+
+<section class="view" id="v-rank" hidden>
+  <div class="seg" id="rk-mode" style="max-width:460px;margin-bottom:14px"><button data-rm2="seance" aria-pressed="true">Cette séance</button><button data-rm2="global" aria-pressed="false">Toutes les séances</button></div>
+  <div id="global" hidden></div>
+  <div id="valid"></div>
+  <div id="rank" style="margin-top:14px"></div>
+  <p class="hint" id="rk-hint">Classement de la séance : moyenne de jeux gagnés par match, puis différence de jeux. La colonne « Niveau » montre l'ajustement d'après les résultats : un élève gagne en niveau quand son duo fait mieux que prévu vu la force des deux duos, et perd quand il fait moins bien. Les variations sont plafonnées à ±0,6 par séance.</p>
+</section>
+<style>
+.fhead{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:end}
+.big{font:700 clamp(48px,9vw,72px)/1 "Barlow Condensed",sans-serif;color:var(--court)}
+:root[data-theme=dark] .big{color:var(--acc)}@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .big{color:var(--acc)}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:14px}
+.kpi{background:var(--bg);border-radius:12px;padding:10px 14px}.kpi b{display:block;font:700 28px/1.1 "Barlow Condensed",sans-serif}.kpi span{font-size:14px;color:var(--mut)}
+.fig{position:relative;min-height:260px;margin-top:8px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.lk{background:none;border:0;padding:0;font:inherit;font-weight:600;color:inherit;text-decoration:underline;text-decoration-color:var(--bd);text-underline-offset:3px;cursor:pointer;text-align:start;min-height:0}
+.lk:hover{text-decoration-color:currentColor}
+</style>
+<section class="view" id="v-fiche" hidden></section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmtD=s=>{const[y,m,d]=String(s||'').split('-');return d?d+'/'+m+'/'+y:''};
+const f1=v=>(Math.round(v*10)/10).toFixed(1).replace('.',',');
+const sgn=v=>(v>0?'+':v<0?'−':'')+f1(Math.abs(v));
+const num=s=>{const v=parseFloat(String(s).replace(',','.'));return isFinite(v)?v:NaN};
+const clampL=v=>Math.max(1,Math.min(10,Math.round(v*100)/100));
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const K=0.3,DIV=2,CAP=0.6,W={var:2,mix:6,equi:25},WM={var:1.5,mix:3,equi:6};
+
+/* ---------- données & stockage ---------- */
+const store={groupes:{},sessions:{}};
+let mode='wait',db=null,dlc=null,cg=null,cs=null,view='eleves';
+const dirty=new Set();let saveT=null;
+function touch(coll,doc){doc.ts=Date.now();store[coll][doc.id]=doc;dirty.add(coll+'/'+doc.id);clearTimeout(saveT);saveT=setTimeout(flush,600)}
+async function flush(){if(mode==='wait'){LS.set('pad2-pending',{groupes:pick('groupes'),sessions:pick('sessions')});return}
+  const items=[...dirty];dirty.clear();
+  if(mode==='local'){LS.set('pad2-local',store);return}
+  for(const k of items){const[coll,id]=k.split('/');const d=store[coll][id];try{if(d)await db.collection(coll).doc(id).set(clone(d));else await db.collection(coll).doc(id).delete();$('sync').textContent='✓ Enregistré'}catch(e){dirty.add(k);$('sync').textContent='Échec de l\'enregistrement : nouvel essai bientôt';clearTimeout(saveT);saveT=setTimeout(flush,4000)}}}
+function pick(coll){const o={};for(const k of dirty){const[c,id]=k.split('/');if(c===coll&&store[c][id])o[id]=store[c][id]}return o}
+function remove(coll,id){delete store[coll][id];dirty.add(coll+'/'+id);clearTimeout(saveT);saveT=setTimeout(flush,300)}
+const G=()=>store.groupes[cg]||null;
+const SS=()=>store.sessions[cs]||null;
+const eMap=()=>{const m={};for(const e of G()?.eleves||[])m[e.id]=e;return m};
+const nmE=(id,s)=>(eMap()[id]?.nom||s?.plan?.names?.[id]||'?').trim()||'?';
+const sorted=g=>[...(g?.eleves||[])].sort((a,b)=>b.cote-a.cote||a.nom.localeCompare(b.nom));
+const groupSessions=()=>Object.values(store.sessions).filter(s=>s.gid===cg).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.ts-a.ts);
+
+/* ---------- onglet 1 : élèves inscrits ---------- */
+let lastOrder=null;
+function renderEleves(keep=false){
+  const g=G();
+  if(!g){$('v-eleves').innerHTML=`<div class="card"><h2>Créer un groupe</h2><p>Un groupe = une liste d'élèves inscrits pour le semestre (une classe, un créneau).</p><div class="row"><div><label for="ng">Nom du groupe</label><input id="ng" placeholder="ex. Padel – mardi 14h"></div></div><div class="acts"><button class="btn pri" id="ngb">Créer le groupe</button></div></div>`;
+    $('ngb').onclick=()=>newGroup($('ng').value);return}
+  const fresh=[...g.eleves.filter(e=>e.todo),...sorted({eleves:g.eleves.filter(e=>!e.todo)})];
+  let el=fresh;if(keep&&lastOrder){const m=eMap(),ids=lastOrder.filter(id=>m[id]);el=[...ids.map(id=>m[id]),...fresh.filter(e=>!ids.includes(e.id))]}
+  lastOrder=el.map(e=>e.id);const todo=g.eleves.filter(e=>e.todo).length,unsorted=el.some((e,i)=>e.id!==fresh[i].id);
+  const played={};for(const s of Object.values(store.sessions))if(s.gid===cg&&s.valid)for(const id of Object.keys(s.valid.d||{}))played[id]=(played[id]||0)+1;
+  $('v-eleves').innerHTML=`<div class="card"><div class="row"><div><label for="g-nom">Nom du groupe</label><input id="g-nom" value="${esc(g.nom)}"></div><div style="align-self:end;text-align:right"><button class="btn" id="g-del">Supprimer ce groupe</button></div></div><p class="msg" id="g-delmsg" role="status" style="margin:6px 0 0"></p>
+   <p class="hint">Niveau = échelle du padel, de 1 (débutant) à 10 (pro) ; les demi-points sont possibles (4,5). Donnez un premier niveau à l'inscription : il s'ajuste ensuite tout seul à la fin de chaque séance validée. Vous pouvez toujours le corriger à la main.</p></div>
+   <div class="card"><h2>${el.length} élève${el.length>1?'s':''} inscrit${el.length>1?'s':''}</h2><p class="hint" id="todo-n" style="margin:-4px 0 8px">${todo?`<b class="dn">${todo} niveau${todo>1?'x':''} à saisir</b> (en orange) : tapez le niveau puis Entrée pour passer à l'élève suivant.`:''}</p>${unsorted?'<div class="acts" style="margin:0 0 8px"><button class="mini" id="e-sort">Trier par niveau</button></div>':''}${el.length?`<div class="scroll"><table class="el"><thead><tr><th class="n">#</th><th>Nom</th><th class="n">Niveau</th><th>Évolution · séances</th></tr></thead><tbody>`+
+   el.map((e,i)=>{const d=e.cote-e.niv0;return`<tr><td class="n rk">${i+1}</td><td><input class="nmi" data-en="${esc(e.id)}" value="${esc(e.nom)}" aria-label="Nom"></td><td class="n"><input class="lv${e.todo?' todo':''}" data-el="${esc(e.id)}" inputmode="decimal" enterkeyhint="next" value="${e.todo?'':f1(e.cote)}" placeholder="?" aria-label="Niveau de ${esc(e.nom)}"></td><td class="x"><div class="xf"><span class="${d>0.05?'up':d<-0.05?'dn':''}">${Math.abs(d)<0.05?'=':sgn(d)} <small>(départ ${f1(e.niv0)})</small></span><span>${played[e.id]||0} séance${(played[e.id]||0)>1?'s':''}</span><span><button class="mini" data-fi="${esc(e.id)}">Fiche</button> <button class="mini" data-rm="${esc(e.id)}">Retirer</button></span></div></td></tr>`}).join('')+`</tbody></table></div>`:'<p class="hint">Aucun élève pour l\'instant : ajoutez-les ci-dessous.</p>'}</div>
+   <div class="card"><h2>Importer la liste des inscrits</h2>
+     <label for="a-file">Fichier Excel ou CSV (.xlsx, .xls, .csv)</label><input id="a-file" type="file" accept=".xlsx,.xls,.ods,.csv,.txt">
+     <label for="a-list" style="margin-top:12px">… ou collez ici ce que vous avez copié (cellules Excel, liste Pronote, mail…)</label><textarea id="a-list" placeholder="Sélectionnez les cellules dans Excel, Copier, puis Coller ici"></textarea>
+     <div id="a-prev" class="imp"></div><span class="msg" id="a-msg" role="status"></span></div>
+   <div class="card"><h2>Ajouter un élève</h2><div class="row"><div style="grid-column:span 2"><label for="a-nom">Nom</label><input id="a-nom" autocomplete="off" placeholder="Prénom Nom"></div><div><label for="a-lv">Niveau padel</label><input id="a-lv" inputmode="decimal" placeholder="ex. 4,5"></div></div>
+   <div class="acts" style="margin-top:10px"><button class="btn pri" id="a-add">Ajouter</button></div></div>`;
+  $('g-nom').oninput=e=>{g.nom=e.target.value;touch('groupes',g);renderGroupSel()};
+  $('g-del').onclick=e=>{const b=e.target,ns=Object.values(store.sessions).filter(s=>s.gid===g.id).length;
+    if(!b.classList.contains('warn')){b.classList.add('warn');b.textContent='Oui, supprimer définitivement';$('g-delmsg').textContent=`« ${g.nom} » sera supprimé avec ses ${g.eleves.length} élève${g.eleves.length>1?'s':''} et ${ns} séance${ns>1?'s':''}. Cliquez à nouveau pour confirmer.`;
+      setTimeout(()=>{if(b.isConnected){b.classList.remove('warn');b.textContent='Supprimer ce groupe';$('g-delmsg').textContent=''}},6000);return}
+    for(const s of Object.values(store.sessions))if(s.gid===g.id)remove('sessions',s.id);remove('groupes',g.id);cg=null;cs=null;saveCur();renderAll();show('eleves')};
+  $('a-add').onclick=()=>{const n=$('a-nom').value.trim();if(!n)return;const v=num($('a-lv').value);addEleves([[n,isFinite(v)&&v<=10?clampL(v):null]]);$('a-nom').value='';$('a-lv').value='';$('a-nom').focus()};
+  $('a-nom').onkeydown=e=>{if(e.key==='Enter')$('a-add').click()};
+  $('a-lv').onkeydown=e=>{if(e.key==='Enter')$('a-add').click()};
+  $('e-sort')&&($('e-sort').onclick=()=>renderEleves());
+  let pt=null;$('a-list').oninput=()=>{clearTimeout(pt);pt=setTimeout(()=>preview(textRows($('a-list').value)),250)};
+  $('a-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('a-msg').textContent='Lecture du fichier…';
+    try{preview(await fileRows(f));$('a-msg').textContent=''}catch(x){$('a-msg').textContent='Fichier illisible : essayez de copier-coller les cellules.'}};
+}
+function addEleves(list){const g=G();for(const[n,l]of list)g.eleves.push(l==null?{id:uid('e'),nom:n,niv0:4,cote:4,todo:true}:{id:uid('e'),nom:n,niv0:l,cote:l});touch('groupes',g);renderEleves();
+  $('a-msg')&&($('a-msg').textContent=`✓ ${list.length} élève${list.length>1?'s':''} ajouté${list.length>1?'s':''}`)}
+/* ---- import : collage ou fichier ---- */
+function textRows(t){const L=t.split(/\r?\n/).filter(l=>l.trim());if(!L.length)return[];
+  const d=L.some(l=>l.includes('\t'))?'\t':L.filter(l=>l.includes(';')).length>=L.length/2?';':L.filter(l=>l.includes(',')).length>=L.length/2&&!L.some(l=>/\d,\d/.test(l))?',':null;
+  return L.map(l=>d?l.split(d).map(c=>c.trim().replace(/^"(.*)"$/,'$1')):[l.trim()])}
+async function fileRows(f){
+  if(/\.(csv|txt)$/i.test(f.name)){const b=await f.arrayBuffer();let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(b)}catch(e){t=new TextDecoder('windows-1252').decode(b)}return textRows(t)}
+  if(!window.XLSX)await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
+  const wb=XLSX.read(await f.arrayBuffer());const ws=wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}).map(r=>r.map(c=>String(c).trim())).filter(r=>r.some(Boolean))}
+const tcase=s=>s.replace(/[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þ'’\-]+/g,w=>w===w.toUpperCase()&&w.length>1?w.charAt(0)+w.slice(1).toLowerCase().replace(/([-'’])(\p{L})/gu,(m,a,b)=>a+b.toUpperCase()):w);
+let IMP=null;
+function preview(rows){
+  if(!rows.length){$('a-prev').innerHTML='';IMP=null;return}
+  const nc=Math.max(...rows.map(r=>r.length)),H=/^(nom|pr[ée]nom|[ée]l[èe]ve|niveau|name|classe|identit)/i,hdr=rows[0].some(c=>H.test(c));
+  const body=hdr?rows.slice(1):rows,isNum=j=>body.length&&body.every(r=>!r[j]||(isFinite(num(r[j]))&&num(r[j])<=10));
+  let pr=-1,no=-1,lv=-1;
+  if(hdr)rows[0].forEach((c,j)=>{if(/pr[ée]nom/i.test(c))pr=j;else if(/^nom|[ée]l[èe]ve|name|identit/i.test(c)&&no<0)no=j;else if(/niveau|level/i.test(c))lv=j});
+  if(no<0){const tx=[...Array(nc).keys()].filter(j=>!isNum(j));no=tx[0]??0;if(pr<0&&tx.length>1&&!hdr)pr=tx[1]}
+  if(lv<0&&!hdr){const n=[...Array(nc).keys()].find(j=>isNum(j)&&j!==no&&j!==pr);if(n!==undefined)lv=n}
+  IMP={rows,hdr,no,pr,lv,nc};drawPrev()}
+function impList(){const{rows,hdr,no,pr,lv}=IMP,out=[];
+  for(const r of hdr?rows.slice(1):rows){let n=(r[no]||'').trim(),l=null;
+    if(IMP.nc===1){const m=n.match(/^(.*?)[\s;,]+(\d+(?:[.,]\d+)?)$/);if(m&&num(m[2])<=10){n=m[1];l=clampL(num(m[2]))}}
+    const p=pr>=0?(r[pr]||'').trim():'';const full=tcase([p,n].filter(Boolean).join(' ')).replace(/\s+/g,' ').trim();
+    if(lv>=0&&isFinite(num(r[lv]))&&num(r[lv])<=10&&num(r[lv])>=1)l=clampL(num(r[lv]));if(full)out.push([full,l])}
+  return out}
+function drawPrev(){const{rows,hdr,no,pr,lv,nc}=IMP,cols=[...Array(nc).keys()],lab=j=>hdr?`${j+1} · ${rows[0][j]||'(vide)'}`:`Colonne ${j+1} (${(rows[0][j]||'').slice(0,18)})`;
+  const opt=(sel,none)=>(none?`<option value="-1"${sel<0?' selected':''}>${none}</option>`:'')+cols.map(j=>`<option value="${j}"${sel===j?' selected':''}>${esc(lab(j))}</option>`).join('');
+  const L=impList(),key=n=>n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[\s]+/).sort().join(' '),have=new Set(G().eleves.map(e=>key(e.nom))),add=L.filter(([n])=>!have.has(key(n))),dup=L.length-add.length;
+  $('a-prev').innerHTML=`<div class="row">${nc>1?`<div><label for="m-no">Nom</label><select id="m-no">${opt(no)}</select></div><div><label for="m-pr">Prénom</label><select id="m-pr">${opt(pr,'— dans la colonne Nom')}</select></div><div><label for="m-lv">Niveau</label><select id="m-lv">${opt(lv,'— saisi ensuite')}</select></div>`:''}</div>
+   <label class="chk"><input type="checkbox" id="m-hdr"${hdr?' checked':''}> La première ligne contient les titres des colonnes</label>
+   <p style="margin:12px 0 6px;font-weight:600">Aperçu : ${add.length} élève${add.length>1?'s':''} à ajouter${dup?` · ${dup} déjà inscrit${dup>1?'s':''}, ignoré${dup>1?'s':''}`:''}</p>
+   <div class="scroll"><table><tbody>${add.slice(0,6).map(([n,l])=>`<tr><td>${esc(n)}</td><td class="n">${l==null?'<span class="dn">niveau à saisir</span>':f1(l)}</td></tr>`).join('')}${add.length>6?`<tr><td colspan="2" style="color:var(--mut)">… et ${add.length-6} autre${add.length-6>1?'s':''}</td></tr>`:''}</tbody></table></div>
+   <div class="acts"><button class="btn pri" id="m-ok"${add.length?'':' disabled'}>Ajouter ${add.length} élève${add.length>1?'s':''}</button><button class="btn" id="m-cancel">Annuler</button></div>`;
+  for(const[k,f]of[['m-no','no'],['m-pr','pr'],['m-lv','lv']])if($(k))$(k).onchange=e=>{IMP[f]=+e.target.value;drawPrev()};
+  $('m-hdr').onchange=e=>{IMP.hdr=e.target.checked;drawPrev()};
+  $('m-cancel').onclick=()=>{IMP=null;$('a-list').value='';$('a-file').value='';$('a-prev').innerHTML=''};
+  $('m-ok').onclick=()=>{IMP=null;addEleves(add);const f=document.querySelector('.lv.todo');if(f)f.focus()};
+}
+$('v-eleves').addEventListener('change',e=>{const t=e.target,g=G();if(!g)return;
+  if(t.dataset.el)commitLv(t);
+  if(t.dataset.en){const el=g.eleves.find(x=>x.id===t.dataset.en);if(el&&t.value.trim()){el.nom=t.value.trim();touch('groupes',g)}}});
+function commitLv(t){const g=G(),el=g.eleves.find(x=>x.id===t.dataset.el);if(!el)return;const v=num(t.value);
+  if(!isFinite(v)||v<1||v>10){t.value=el.todo?'':f1(el.cote);return}
+  const played=Object.values(store.sessions).some(s=>s.gid===cg&&s.valid&&s.valid.d[el.id]!==undefined);
+  el.cote=clampL(v);if(el.todo||!played)el.niv0=el.cote;delete el.todo;touch('groupes',g);
+  t.value=f1(el.cote);t.classList.remove('todo');const n=g.eleves.filter(e=>e.todo).length,tn=$('todo-n');
+  if(tn)tn.innerHTML=n?`<b class="dn">${n} niveau${n>1?'x':''} à saisir</b> (en orange) : tapez le niveau puis Entrée pour passer à l'élève suivant.`:'✓ Tous les niveaux sont saisis. <button class="mini" id="e-sort2">Trier par niveau</button>';
+  const b=$('e-sort2');if(b)b.onclick=()=>renderEleves()}
+$('v-eleves').addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.dataset.el)return;e.preventDefault();commitLv(t);
+  const all=[...document.querySelectorAll('#v-eleves .lv')],nx=all[all.indexOf(t)+1];if(nx){nx.focus();nx.select()}else t.blur()});
+$('v-eleves').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;
+  if(!b.classList.contains('danger')){b.classList.add('danger');b.textContent='Confirmer ?';setTimeout(()=>{if(b.isConnected){b.classList.remove('danger');b.textContent='Retirer'}},4000);return}
+  const g=G();g.eleves=g.eleves.filter(x=>x.id!==b.dataset.rm);touch('groupes',g);renderEleves(true)});
+function newGroup(nom){const g={id:uid('g'),nom:(nom||'').trim()||'Nouveau groupe',eleves:[],ts:Date.now()};touch('groupes',g);cg=g.id;cs=null;saveCur();renderAll();show('eleves')}
+
+/* ---------- répartition & générateur ---------- */
+function alloc(sizes,T){const c=sizes.map(()=>0);
+  for(let k=0;k<T;k++){let best=-1,bv=-1;sizes.forEach((n,i)=>{if(c[i]>=Math.floor(n/4))return;const v=(n-4*c[i])/n;if(v>bv){bv=v;best=i}});if(best<0)break;c[best]++}
+  return c}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function build(n,c,T,L,Wb,Wm,ini){
+  const P=ini?ini.P.map(r=>[...r]):Array.from({length:n},()=>Array(n).fill(0)),O=ini?ini.O.map(r=>[...r]):Array.from({length:n},()=>Array(n).fill(0));
+  const rested=ini?[...ini.rested]:Array(n).fill(0),last=ini?[...ini.last]:Array(n).fill(-9),rounds=[];let tot=0;const mu=L.reduce((s,v)=>s+v,0)/n;
+  const k=Math.min(c,Math.floor(n/4)),nr=n-4*k;
+  const pc=(a,b,x,y)=>30*(P[a][b]**2+P[x][y]**2+P[a][b]+P[x][y])+2*(O[a][x]**2+O[a][y]**2+O[b][x]**2+O[b][y]**2)+O[a][x]+O[a][y]+O[b][x]+O[b][y]+Wb*(L[a]+L[b]-L[x]-L[y])**2+Wm*(L[a]+L[b]+L[x]+L[y]-4*mu)**2;
+  for(let r=0;r<T;r++){
+    const ord=shuffle([...Array(n).keys()]).sort((x,y)=>rested[x]-rested[y]||last[x]-last[y]);
+    const rest=ord.slice(0,nr),play=ord.slice(nr);let best=null,bc=1e18;
+    for(let t=0;t<400;t++){shuffle(play);let cost=0;const ms=[];
+      for(let q=0;q<k;q++){const[a,b,x,y]=play.slice(4*q,4*q+4);let bo=null,bv=1e18;for(const o of[[a,b,x,y],[a,x,b,y],[a,y,b,x]]){const v=pc(...o);if(v<bv){bv=v;bo=o}}cost+=bv;ms.push(bo)}
+      if(cost<bc){bc=cost;best=ms}}
+    tot+=bc;
+    for(const[a,b,x,y]of best){P[a][b]++;P[b][a]++;P[x][y]++;P[y][x]++;for(const i of[a,b])for(const j of[x,y]){O[i][j]++;O[j][i]++}}
+    for(const i of rest){rested[i]++;last[i]=r}
+    rounds.push({m:best.map(([a,b,x,y])=>({a:[a,b],b:[x,y]})),r:rest})}
+  return{rounds,cost:tot}}
+function schedule(n,c,T,L,Wb,Wm,ini){let best=null;for(let s=0;s<40;s++){const b=build(n,c,T,L,Wb,Wm,ini);if(!best||b.cost<best.cost)best=b}return best.rounds}
+function normL(c){const n=c.length,mu=c.reduce((s,v)=>s+v,0)/n,sd=Math.sqrt(c.reduce((s,v)=>s+(v-mu)**2,0)/n);return c.map(v=>sd>0.05?(v-mu)/sd*1.41:0)}
+
+/* ---------- onglet 2 : séance du jour ---------- */
+function newSession(){const g=G();if(!g)return;const prev=groupSessions()[0];
+  const s={id:uid('s'),gid:cg,date:today(),terrains:2,npoules:1,n1:0,duree:50,tmin:10,tours:5,toursAuto:true,prio:'mix',mix:true,presents:g.eleves.map(e=>e.id),plan:null,valid:null,ts:Date.now()};
+  if(prev)for(const k of['terrains','npoules','duree','tmin','tours','toursAuto','prio','mix'])s[k]=prev[k];
+  touch('sessions',s);cs=s.id;saveCur();return s}
+function presList(s){const m=eMap();return s.presents.filter(id=>m[id]).sort((a,b)=>m[b].cote-m[a].cote)}
+function poolsOf(s){const p=presList(s);if(s.npoules===1)return[p];const n1=s.n1||defN1(p.length);return[p.slice(0,n1),p.slice(n1)]}
+function defN1(n){let a=Math.round(n/2);for(const d of[0,1,-1,2,-2])if((a+d)%4===0&&a+d>=4&&n-a-d>=4)return a+d;return a}
+const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,prio:s.prio,mix:s.mix});
+function renderSeance(){
+  const g=G();if(!g){$('v-seance').innerHTML='<div class="empty">Créez d\'abord un groupe dans « Élèves inscrits ».</div>';return}
+  if(!g.eleves.length){$('v-seance').innerHTML='<div class="empty">Ajoutez d\'abord les élèves inscrits dans l\'onglet 1.</div>';return}
+  let s=SS();if(!s||s.gid!==cg){const l=groupSessions();s=l[0]?store.sessions[l[0].id]:newSession();cs=s.id;saveCur()}
+  const ls=groupSessions();if(!ls.find(x=>x.id===s.id))ls.unshift(s);
+  const m=eMap(),pools=poolsOf(s),sizes=pools.map(p=>p.length),cs_=alloc(sizes,s.terrains);let off=0;
+  const infos=pools.map((p,i)=>{const n=p.length,c=cs_[i],k=Math.min(c,Math.floor(n/4)),nr=n-4*k;let h;
+    if(n<4)h=`<div class="info bad">${s.npoules>1?'Poule '+(i+1)+' : ':''}il faut au moins 4 joueurs.</div>`;
+    else if(!c)h=`<div class="info bad">${s.npoules>1?'Poule '+(i+1)+' : ':''}pas de terrain disponible, ajoutez-en un.</div>`;
+    else{const per=k*4*s.tours/n;h=`<div class="info">${s.npoules>1?`<span class="tag n${i+1}">Poule ${i+1}</span> ${n} élèves (niveaux ${f1(m[p[n-1]].cote)} à ${f1(m[p[0]].cote)}) · `:''}Terrain${c>1?'s':''} <b>${off+1}${c>1?'–'+(off+c):''}</b> · <b>${k}</b> match${k>1?'s':''} par tour · <b>${nr}</b> au repos par tour · ≈ <b>${Number.isInteger(per)?per:per.toFixed(1).replace('.',',')}</b> matchs par élève</div>`}
+    off+=c;return h});
+  const free=s.terrains-cs_.reduce((a,b)=>a+b,0),pi={};pools.forEach((p,i)=>p.forEach(id=>pi[id]=i));
+  const stale=s.plan&&JSON.stringify(s.plan.sig)!==JSON.stringify(sig(s));
+  $('v-seance').innerHTML=`<div class="card"><div class="row">
+      <div><label for="s-sel">Séance</label><select id="s-sel">${ls.map(x=>`<option value="${esc(x.id)}"${x.id===s.id?' selected':''}>${esc(fmtD(x.date))}${x.valid?' ✓':''}</option>`).join('')}</select></div>
+      <div><label for="s-date">Date</label><input id="s-date" type="date" value="${esc(s.date)}"></div>
+      <div style="align-self:end"><button class="btn" id="s-new" style="width:100%">+ Nouvelle séance</button></div></div></div>
+   <div class="card"><h2>Présents : ${s.presents.filter(id=>m[id]).length} / ${g.eleves.length}</h2><div class="acts" style="margin-top:0"><button class="mini" id="p-all">Tous présents</button><button class="mini" id="p-none">Aucun</button></div>
+     <div class="pres">${sorted(g).map(e=>{const on=s.presents.includes(e.id);return`<label class="pr${on?'':' off'}"><input type="checkbox" data-pr="${esc(e.id)}"${on?' checked':''}>${esc(e.nom)}${on&&s.npoules>1?` <span class="tag n${pi[e.id]+1}">P${pi[e.id]+1}</span>`:''}<span class="lvl">${e.todo?'?':f1(e.cote)}</span></label>`}).join('')}</div>
+     <p class="hint">Un élève absent garde son niveau. Un nouvel inscrit s'ajoute dans l'onglet 1 avec le niveau que vous lui estimez.</p></div>
+   <div class="card"><div class="row">
+      <div><label for="f-ter">Terrains disponibles</label><div class="cnt"><button data-c="terrains" data-d="-1" aria-label="Un terrain de moins">−</button><input id="f-ter" data-f="terrains" inputmode="numeric" value="${s.terrains}"><button data-c="terrains" data-d="1" aria-label="Un terrain de plus">+</button></div></div>
+      <div><label>Poules</label><div class="seg"><button data-np="1" aria-pressed="${s.npoules===1}">1 poule</button><button data-np="2" aria-pressed="${s.npoules===2}">2 niveaux</button></div></div>
+      ${s.npoules>1?`<div><label for="f-n1">Élèves en poule 1 (les plus forts)</label><div class="cnt"><button data-c="n1" data-d="-1" aria-label="Un de moins">−</button><input id="f-n1" data-f="n1" inputmode="numeric" value="${pools[0].length}"><button data-c="n1" data-d="1" aria-label="Un de plus">+</button></div></div>`:''}
+     </div><div class="row" style="margin-top:12px">
+      <div><label for="f-duree">Temps de jeu (min)</label><input id="f-duree" data-f="duree" inputmode="numeric" value="${s.duree}"></div>
+      <div><label for="f-tmin">Durée d'un tour (min)</label><input id="f-tmin" data-f="tmin" inputmode="numeric" value="${s.tmin}"></div>
+      <div><label for="f-tours">Nombre de tours</label><div class="cnt"><button data-c="tours" data-d="-1" aria-label="Un tour de moins">−</button><input id="f-tours" data-f="tours" inputmode="numeric" value="${s.tours}"><button data-c="tours" data-d="1" aria-label="Un tour de plus">+</button></div></div></div>
+     <div style="margin-top:12px"><label>Priorité</label><div class="seg"><button data-pr2="var" aria-pressed="${s.prio==='var'}">Varier les partenaires</button><button data-pr2="mix" aria-pressed="${s.prio==='mix'}">Compromis</button><button data-pr2="equi" aria-pressed="${s.prio==='equi'}">Matchs équilibrés</button></div>
+     <p class="hint">Un match est équilibré quand les deux duos ont le même total de niveaux. « Matchs équilibrés » accepte que des duos se reforment ; « Varier les partenaires » l'évite à tout prix.</p>
+     <label class="chk"><input type="checkbox" id="f-mix"${s.mix?' checked':''}> <span><b>Mélanger les niveaux sur chaque terrain</b><br>Évite de mettre les quatre plus forts sur un terrain et les quatre plus faibles sur l'autre. Utile en poule unique, inutile avec deux poules de niveau.</span></label></div>
+     ${infos.join('')}${free>0?`<div class="info">${free} terrain${free>1?'s':''} ne servir${free>1?'ont':'a'} pas : pas assez de joueurs.</div>`:''}</div>
+   <div class="acts"><button class="btn pri" id="gen">${s.plan?'Régénérer les matchs':'Générer les matchs'}</button><span class="msg" id="genmsg" role="status">${stale?'Les réglages ou les présents ont changé depuis la génération : régénérez.':''}${s.valid?' Séance déjà validée.':''}</span></div>`;
+  $('s-sel').onchange=e=>{cs=e.target.value;saveCur();renderAll()};
+  $('s-new').onclick=()=>{newSession();renderAll()};
+  $('s-date').onchange=e=>{s.date=e.target.value;touch('sessions',s);renderSeance()};
+  $('f-mix').onchange=e=>{s.mix=e.target.checked;touch('sessions',s);renderSeance()};
+  $('gen').onclick=()=>generate(s);
+}
+$('v-seance').addEventListener('change',e=>{const s=SS(),t=e.target;if(!s)return;
+  if(t.dataset.pr){const id=t.dataset.pr;s.presents=t.checked?[...new Set([...s.presents,id])]:s.presents.filter(x=>x!==id);s.n1=0;touch('sessions',s);renderSeance();return}
+  if(t.dataset.f){const f=t.dataset.f,v=parseInt(t.value)||0;setF(s,f,v)}});
+function setF(s,f,v){
+  if(f==='terrains')s.terrains=Math.max(1,Math.min(20,v));
+  if(f==='tours'){s.tours=Math.max(1,Math.min(40,v));s.toursAuto=false}
+  if(f==='n1'){const n=presList(s).length;s.n1=Math.max(4,Math.min(n-4,v))}
+  if(f==='duree'||f==='tmin'){s[f]=Math.max(0,v);{s.tours=Math.max(1,Math.floor(s.duree/Math.max(1,s.tmin)));s.toursAuto=true}}
+  touch('sessions',s);renderSeance()}
+$('v-seance').addEventListener('click',e=>{const s=SS(),b=e.target.closest('button');if(!s||!b)return;
+  if(b.dataset.c){const cur=b.dataset.c==='n1'?poolsOf(s)[0].length:s[b.dataset.c];setF(s,b.dataset.c,cur+(+b.dataset.d));return}
+  if(b.dataset.np){s.npoules=+b.dataset.np;s.mix=s.npoules===1;s.n1=0;touch('sessions',s);renderSeance();return}
+  if(b.dataset.pr2){s.prio=b.dataset.pr2;touch('sessions',s);renderSeance();return}
+  if(b.id==='p-all'){s.presents=G().eleves.map(x=>x.id);s.n1=0;touch('sessions',s);renderSeance()}
+  if(b.id==='p-none'){s.presents=[];touch('sessions',s);renderSeance()}});
+function generate(s){
+  const m=eMap(),pools=poolsOf(s),sizes=pools.map(p=>p.length),cs_=alloc(sizes,s.terrains),btn=$('gen');
+  if(sizes.some(n=>n<4)){$('genmsg').textContent='Chaque poule doit avoir au moins 4 présents.';return}
+  if(cs_.some(c=>!c)){$('genmsg').textContent='Pas assez de terrains pour toutes les poules.';return}
+  if(s.valid){$('genmsg').textContent='Séance déjà validée : annulez la validation (onglet 4) avant de régénérer.';return}
+  const has=s.plan&&s.plan.tours.some(t=>t.m.some(x=>x.sa!==''||x.sb!==''));
+  if(has&&!btn.classList.contains('warn')){btn.classList.add('warn');btn.textContent='Confirmer : les scores saisis seront effacés';return}
+  btn.disabled=true;$('genmsg').textContent='Calcul des rotations…';
+  setTimeout(()=>{
+    const tours=Array.from({length:s.tours},()=>({m:[],r:[]}));let off=0;
+    pools.forEach((p,pi)=>{const rs=schedule(p.length,cs_[pi],s.tours,normL(p.map(id=>m[id].cote)),W[s.prio],s.mix?WM[s.prio]:0);
+      rs.forEach((r,ti)=>{r.m.forEach((x,mi)=>tours[ti].m.push({p:pi,t:off+mi+1,a:x.a.map(i=>p[i]),b:x.b.map(i=>p[i]),sa:'',sb:''}));r.r.forEach(i=>tours[ti].r.push([pi,p[i]]))});off+=cs_[pi]});
+    const c0={},names={};for(const p of pools)for(const id of p){c0[id]=m[id].cote;names[id]=m[id].nom}
+    s.plan={sig:sig(s),pools,c0,names,tours};touch('sessions',s);renderAll();show('plan');
+  },30)}
+
+/* ---------- onglet 3 : matchs & scores ---------- */
+const duoTxt=(s,d)=>nmE(d[0],s)+' + '+nmE(d[1],s);
+const tLabel=(s,ti)=>s.tmin?'≈ '+(ti*s.tmin)+'–'+((ti+1)*s.tmin)+' min':'';
+function balOf(s,m){const c=s.plan.c0,la=c[m.a[0]]+c[m.a[1]],lb=c[m.b[0]]+c[m.b[1]],g=Math.abs(la-lb);return{la,lb,g,cls:g<=0.5?0:g<=1?1:g<=1.5?2:3}}
+function renderPlan(){
+  const s=SS();
+  $('chg-bar').hidden=!(s&&s.gid===cg&&s.plan);if(!s?.plan||s.gid!==cg)$('chg').innerHTML='';
+  if(!s||s.gid!==cg||!s.plan){$('plan').innerHTML='<div class="empty">Aucun match pour cette séance. Cochez les présents dans « Séance du jour » puis générez les matchs.</div>';$('equity').innerHTML='';return}
+  const multi=s.npoules>1;
+  $('plan').innerHTML=`<p style="margin:0 0 12px;font-weight:600">Séance du ${esc(fmtD(s.date))}${s.valid?' · <span class="up">validée</span>':''}</p><div class="tours">`+s.plan.tours.map((t,ti)=>{const done=t.m.length&&t.m.every(x=>x.sa!==''&&x.sb!=='');
+    const rp=s.plan.pools.map((_,pi)=>t.r.filter(r=>r[0]===pi).map(r=>nmE(r[1],s)));
+    return`<article class="tour${done?' done':''}"><div class="th"><h3>Tour ${ti+1}</h3><span>${done?'✓ terminé':tLabel(s,ti)}</span></div>`+
+    t.m.map((x,mi)=>{const fin=x.sa!==''&&x.sb!=='',bl=balOf(s,x);
+      return`<div class="match"><div class="mh">Terrain ${x.t}${multi?` <span class="tag n${x.p+1}">Poule ${x.p+1}</span>`:''}<span class="bal g${bl.cls}" title="Somme des niveaux de chaque duo">${bl.cls===0?'équilibré':'écart '+f1(bl.g)} · ${f1(bl.la)} / ${f1(bl.lb)}</span></div>`+
+      ['a','b'].map(k=>`<div class="duo ${k}${fin&&(k==='a'?+x.sa>+x.sb:+x.sb>+x.sa)?' win':''}"><div class="nm">${esc(nmE(x[k][0],s))}<br>${esc(nmE(x[k][1],s))}</div><div class="sc"><button data-t="${ti}" data-m="${mi}" data-s="${k}" data-d="-1" aria-label="Un jeu de moins">−</button><input class="num" inputmode="numeric" data-t="${ti}" data-m="${mi}" data-s="${k}" value="${esc(x['s'+k])}" aria-label="Jeux gagnés"><button data-t="${ti}" data-m="${mi}" data-s="${k}" data-d="1" aria-label="Un jeu de plus">+</button></div></div>`).join('')+`</div>`}).join('')+
+    (t.r.length?`<div class="rest">Repos : `+rp.map((l,pi)=>l.length?(multi?'P'+(pi+1)+' – ':'')+'<b>'+l.map(esc).join(', ')+'</b>':'').filter(Boolean).join(' · ')+`</div>`:'')+`</article>`}).join('')+`</div>`;
+  renderEquity();
+}
+function setScore(ti,mi,k,v,el){const s=SS(),x=s.plan.tours[ti].m[mi];x['s'+k]=v;const o=k==='a'?'b':'a';if(v!==''&&x['s'+o]==='')x['s'+o]='0';touch('sessions',s);
+  const card=el.closest('.match');card.querySelectorAll('input').forEach(i=>i.value=x['s'+i.dataset.s]);
+  const fin=x.sa!==''&&x.sb!=='';card.querySelector('.duo.a').classList.toggle('win',fin&&+x.sa>+x.sb);card.querySelector('.duo.b').classList.toggle('win',fin&&+x.sb>+x.sa);
+  const t=s.plan.tours[ti],art=el.closest('.tour'),done=t.m.every(y=>y.sa!==''&&y.sb!=='');art.classList.toggle('done',done);art.querySelector('.th span').textContent=done?'✓ terminé':tLabel(s,ti)}
+$('plan').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;const x=SS().plan.tours[+b.dataset.t].m[+b.dataset.m];
+  setScore(+b.dataset.t,+b.dataset.m,b.dataset.s,String(Math.max(0,(+x['s'+b.dataset.s]||0)+(+b.dataset.d))),b)});
+$('plan').addEventListener('input',e=>{const i=e.target;if(i.dataset.s===undefined)return;i.value=i.value.replace(/\D/g,'').slice(0,2);setScore(+i.dataset.t,+i.dataset.m,i.dataset.s,i.value,i)});
+
+function stats(s,pi){const st={};for(const id of s.plan.pools[pi])st[id]={id,j:0,rep:0,part:new Set(),pm:{},jg:0,jp:0,v:0,joues:0};
+  for(const t of s.plan.tours){for(const r of t.r)if(r[0]===pi&&st[r[1]])st[r[1]].rep++;
+    for(const x of t.m){if(x.p!==pi)continue;const fin=x.sa!==''&&x.sb!=='';
+      for(const[k,o]of[['a','b'],['b','a']])for(const q of[0,1]){const me=st[x[k][q]],pa=x[k][1-q];if(!me)continue;me.j++;me.part.add(pa);me.pm[pa]=(me.pm[pa]||0)+1;
+        if(fin){me.joues++;me.jg+=+x['s'+k];me.jp+=+x['s'+o];if(+x['s'+k]>+x['s'+o])me.v++}}}}
+  return Object.values(st)}
+function renderEquity(){const s=SS();
+  $('equity').innerHTML=s.plan.pools.map((p,pi)=>{const st=stats(s,pi),c=s.plan.c0;
+    const nd=new Set();let rep=0;for(const x of st)for(const[k,v]of Object.entries(x.pm))if(v>1){nd.add([x.id,k].sort().join());rep=Math.max(rep,v)}
+    const g=[0,0,0],tt=[];for(const t of s.plan.tours)for(const x of t.m){if(x.p!==pi)continue;const b=balOf(s,x);g[b.g<=0.5?0:b.g<=1?1:2]++;tt.push(b.la+b.lb)}
+    const mu=4*p.reduce((a,id)=>a+c[id],0)/p.length;
+    return`${s.npoules>1?`<h3 style="margin:14px 0 6px;font-size:20px">Poule ${pi+1}</h3>`:''}<p style="margin:0 0 4px">${nd.size?nd.size+' duo'+(nd.size>1?'s jouent':' joue')+' plus d\'une fois ensemble (jusqu\'à '+rep+' fois).':'✓ Aucun duo ne joue deux fois ensemble.'}</p>
+    <p style="margin:0 0 4px">Équilibre : <b>${g[0]}</b> match${g[0]>1?'s':''} équilibré${g[0]>1?'s':''} (écart ≤ 0,5), <b>${g[1]}</b> avec un écart de 0,5 à 1, <b>${g[2]}</b> au-delà de 1.</p>
+    <p style="margin:0 0 8px">Mixité : total des 4 niveaux sur un terrain entre <b>${f1(Math.min(...tt))}</b> et <b>${f1(Math.max(...tt))}</b> (moyenne de la poule : ${f1(mu)}).</p>
+    <div class="scroll"><table><thead><tr><th>Élève</th><th class="n">Niveau</th><th class="n">Matchs</th><th class="n">Repos</th><th class="n">Partenaires différents</th></tr></thead><tbody>`+
+    st.sort((a,b)=>c[b.id]-c[a.id]).map(x=>`<tr><td>${esc(nmE(x.id,s))}</td><td class="n">${f1(c[x.id])}</td><td class="n">${x.j}</td><td class="n">${x.rep}</td><td class="n">${x.part.size}</td></tr>`).join('')+`</tbody></table></div>`}).join('')}
+function planText(s){const multi=s.npoules>1;let out=(G()?.nom||'Padel')+' – séance du '+fmtD(s.date)+'\n';
+  s.plan.tours.forEach((t,ti)=>{out+=`\nTour ${ti+1}\n`;for(const x of t.m)out+=`  Terrain ${x.t}${multi?' (poule '+(x.p+1)+')':''} : ${duoTxt(s,x.a)}  contre  ${duoTxt(s,x.b)}${x.sa!==''?`  (${x.sa}-${x.sb})`:''}\n`;
+    if(t.r.length)out+='  Repos : '+t.r.map(r=>nmE(r[1],s)).join(', ')+'\n'});return out}
+/* ---- arrivée / départ en cours de séance ---- */
+function firstFree(s){const i=s.plan.tours.findIndex(t=>t.m.every(x=>x.sa===''&&x.sb===''));return i<0?s.plan.tours.length:i}
+$('chg-open').onclick=()=>{const s=SS();if(!s?.plan)return;if(s.valid){$('chg').innerHTML='<div class="info bad" style="margin:0 0 14px">Séance déjà validée : annulez la validation (onglet 4) pour la modifier.</div>';return}
+  const g=G(),act=new Set(s.plan.active||s.plan.pools.flat()),k0=Math.min(firstFree(s),s.plan.tours.length-1);
+  $('chg').innerHTML=`<div class="card" style="margin-bottom:14px"><h2>Arrivée ou départ</h2><p style="margin:0 0 10px">Les tours déjà joués sont conservés. Les tours suivants sont recalculés avec les élèves cochés : celui qui arrive joue en priorité pour rattraper ses matchs, et l'appli évite de reformer des duos déjà vus.</p>
+   <div class="row"><div><label for="chg-k">Recalculer à partir du tour</label><select id="chg-k">${s.plan.tours.map((t,i)=>`<option value="${i}"${i===k0?' selected':''}>Tour ${i+1}${t.m.some(x=>x.sa!==''||x.sb!=='')?' (scores déjà saisis !)':''}</option>`).join('')}</select></div></div>
+   <label style="margin-top:12px">Élèves présents à partir de ce tour</label>
+   <div class="pres">${sorted(g).map(e=>{const on=act.has(e.id);return`<label class="pr${on?'':' off'}"><input type="checkbox" data-ch="${esc(e.id)}"${on?' checked':''}>${esc(e.nom)}<span class="lvl">${e.todo?'?':f1(e.cote)}</span></label>`}).join('')}</div>
+   <div class="acts"><button class="btn pri" id="chg-ok">Recalculer les tours restants</button><button class="btn" id="chg-x">Annuler</button><span class="msg" id="chg-msg" role="status"></span></div></div>`;
+  $('chg').querySelectorAll('[data-ch]').forEach(c=>c.onchange=()=>{c.closest('.pr').classList.toggle('off',!c.checked);const was=act.has(c.dataset.ch);
+    let t=c.closest('.pr').querySelector('.tag');if(t)t.remove();if(c.checked!==was)c.closest('.pr').insertAdjacentHTML('beforeend',`<span class="tag${c.checked?'':' n2'}">${c.checked?'arrive':'part'}</span>`)});
+  $('chg-x').onclick=()=>$('chg').innerHTML='';
+  $('chg-ok').onclick=e=>{const k=+$('chg-k').value,b=e.target,ids=[...$('chg').querySelectorAll('[data-ch]:checked')].map(c=>c.dataset.ch);
+    const lost=s.plan.tours.slice(k).some(t=>t.m.some(x=>x.sa!==''||x.sb!==''));
+    if(lost&&!b.classList.contains('warn')){b.classList.add('warn');b.textContent='Confirmer : les scores des tours recalculés seront effacés';return}
+    const r=replan(s,k,ids);if(r){$('chg-msg').textContent=r;b.classList.remove('warn');b.textContent='Recalculer les tours restants';return}
+    $('chg').innerHTML='';renderPlan();$('cpmsg').textContent=`✓ Tours ${k+1} à ${s.plan.tours.length} recalculés.`}};
+function replan(s,k,ids){
+  const m=eMap(),c0=s.plan.c0,act=ids.filter(id=>m[id]);for(const id of act)if(c0[id]===undefined){c0[id]=m[id].cote;s.plan.names[id]=m[id].nom}
+  // répartition dans les poules : on garde la poule de chacun, un arrivant va dans la poule de son niveau
+  const pools=s.plan.pools.map(p=>[...p]);
+  for(const id of act)if(!pools.some(p=>p.includes(id))){const pi=pools.length>1&&c0[id]<Math.min(...pools[0].map(x=>c0[x]))?1:0;pools[pi].push(id)}
+  const actP=pools.map(p=>p.filter(id=>act.includes(id)).sort((a,b)=>c0[b]-c0[a]));
+  if(actP.some(p=>p.length<4))return'Chaque poule doit garder au moins 4 élèves présents.';
+  const cs_=alloc(actP.map(p=>p.length),s.terrains);if(cs_.some(c=>!c))return'Pas assez de terrains pour toutes les poules.';
+  const T=s.plan.tours.length,hist=s.plan.tours.slice(0,k),tours=Array.from({length:T-k},()=>({m:[],r:[]}));let off=0;
+  actP.forEach((p,pi)=>{const n=p.length,ix={};p.forEach((id,i)=>ix[id]=i);
+    const ini={P:Array.from({length:n},()=>Array(n).fill(0)),O:Array.from({length:n},()=>Array(n).fill(0)),rested:Array(n).fill(0),last:Array(n).fill(-9)};
+    hist.forEach((t,ti)=>{const on=new Set();for(const x of t.m){if(x.p!==pi)continue;const a=x.a.map(id=>ix[id]),b=x.b.map(id=>ix[id]);[...a,...b].forEach(i=>i!==undefined&&on.add(i));
+        for(const d of[a,b])if(d[0]!==undefined&&d[1]!==undefined){ini.P[d[0]][d[1]]++;ini.P[d[1]][d[0]]++}
+        for(const i of a)for(const j of b)if(i!==undefined&&j!==undefined){ini.O[i][j]++;ini.O[j][i]++}}
+      for(let i=0;i<n;i++)if(!on.has(i)){ini.rested[i]++;ini.last[i]=ti-k}});
+    const rs=schedule(n,cs_[pi],T-k,normL(p.map(id=>c0[id])),W[s.prio],s.mix?WM[s.prio]:0,ini);
+    rs.forEach((r,ti)=>{r.m.forEach((x,mi)=>tours[ti].m.push({p:pi,t:off+mi+1,a:x.a.map(i=>p[i]),b:x.b.map(i=>p[i]),sa:'',sb:''}));r.r.forEach(i=>tours[ti].r.push([pi,p[i]]))});off+=cs_[pi]});
+  s.plan.tours=[...hist,...tours];s.plan.pools=pools;s.plan.active=act;
+  const extra=act.filter(id=>!s.presents.includes(id));s.presents=[...s.presents,...extra];s.plan.sig=sig(s);touch('sessions',s);return null}
+
+$('copy').onclick=async()=>{const s=SS();if(!s?.plan)return;try{await navigator.clipboard.writeText(planText(s));$('cpmsg').textContent='✓ Copié : à coller dans un message ou sur l\'ENT.'}catch(e){$('cpmsg').textContent='Copie refusée par le navigateur.'}};
+$('dl').onclick=async()=>{const s=SS();if(!s?.plan)return;const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  const L=[['Tour','Terrain','Poule','Duo A','Duo B','Jeux A','Jeux B','Repos'].join(';')];
+  s.plan.tours.forEach((t,ti)=>t.m.forEach((x,k)=>L.push([ti+1,x.t,x.p+1,duoTxt(s,x.a),duoTxt(s,x.b),x.sa,x.sb,k?'':t.r.map(r=>nmE(r[1],s)).join(', ')].map(q).join(';'))));
+  try{if(dlc){await dlc.save({filename:'padel-'+(s.date||today())+'.csv',data:'﻿'+L.join('\r\n')});$('cpmsg').textContent='Fichier CSV prêt (ouvrable dans Excel).';return}}catch(e){}
+  $('cpmsg').textContent='Téléchargement indisponible ici : utilisez « Copier ».'};
+
+/* ---------- onglet 4 : classement & niveaux ---------- */
+function deltas(s){const c=s.plan.c0,acc={};
+  for(const t of s.plan.tours)for(const x of t.m){if(x.sa===''||x.sb==='')continue;const ga=+x.sa,gb=+x.sb;if(ga+gb===0)continue;
+    const Ra=(c[x.a[0]]+c[x.a[1]])/2,Rb=(c[x.b[0]]+c[x.b[1]])/2,E=1/(1+10**(-(Ra-Rb)/DIV)),Sa=ga/(ga+gb);
+    for(const id of x.a)acc[id]=(acc[id]||0)+K*(Sa-E);for(const id of x.b)acc[id]=(acc[id]||0)+K*(E-Sa)}
+  for(const k in acc)acc[k]=Math.round(Math.max(-CAP,Math.min(CAP,acc[k]))*100)/100;return acc}
+const scoreHash=s=>s.plan.tours.map(t=>t.m.map(x=>x.sa+'-'+x.sb).join(',')).join('|');
+function applyD(d,sign){const g=G();for(const e of g.eleves)if(d[e.id]!==undefined)e.cote=clampL(e.cote+sign*d[e.id]);touch('groupes',g)}
+let rkMode='seance',gSort='niv';
+$('rk-mode').onclick=e=>{const b=e.target.closest('button');if(!b)return;rkMode=b.dataset.rm2;renderRank()};
+function renderGlobal(){const g=G(),ss=groupSessions().filter(s=>s.valid&&s.plan).reverse();
+  if(!g||!ss.length){$('global').innerHTML='<div class="empty">Le classement général se construit avec les séances validées (onglet 4, « Cette séance »). Aucune séance validée pour l\'instant.</div>';return}
+  const A={};for(const e of g.eleves)A[e.id]={e,se:0,j:0,v:0,jg:0,jp:0};
+  for(const s of ss){const seen=new Set();for(const t of s.plan.tours)for(const x of t.m){if(x.sa===''||x.sb==='')continue;
+    for(const[k,o]of[['a','b'],['b','a']])for(const id of x[k]){const a=A[id];if(!a)continue;seen.add(id);a.j++;a.jg+=+x['s'+k];a.jp+=+x['s'+o];if(+x['s'+k]>+x['s'+o])a.v++}}
+    for(const id of seen)A[id].se++}
+  const rows=Object.values(A).map(a=>({...a,moy:a.j?a.jg/a.j:0,pv:a.j?a.v/a.j:0}));
+  const by={niv:(a,b)=>b.e.cote-a.e.cote,moy:(a,b)=>b.moy-a.moy||b.pv-a.pv,pv:(a,b)=>b.pv-a.pv||b.moy-a.moy}[gSort];
+  rows.sort((a,b)=>(b.j>0)-(a.j>0)||by(a,b));
+  $('global').innerHTML=`<div class="card"><h2>Classement général · ${ss.length} séance${ss.length>1?'s':''} validée${ss.length>1?'s':''}</h2>
+   <div class="row" style="margin-bottom:12px"><div><label>Trier par</label><div class="seg" id="g-sort"><button data-gs="niv" aria-pressed="${gSort==='niv'}">Niveau actuel</button><button data-gs="moy" aria-pressed="${gSort==='moy'}">Jeux par match</button><button data-gs="pv" aria-pressed="${gSort==='pv'}">% de victoires</button></div></div></div>
+   <div class="scroll"><table><thead><tr><th class="n">#</th><th>Élève</th><th class="n">Séances</th><th class="n">Matchs</th><th class="n">V</th><th class="n">% V</th><th class="n">Jeux +/−</th><th class="n">Moy./match</th><th class="n">Niveau</th></tr></thead><tbody>`+
+   rows.map((r,i)=>{const d=r.e.cote-r.e.niv0;return`<tr><td class="n rk">${r.j?i+1:'–'}</td><td><button class="lk" data-fi="${esc(r.e.id)}">${esc(r.e.nom)}</button></td><td class="n">${r.se}</td><td class="n">${r.j}</td><td class="n">${r.v}</td><td class="n">${r.j?Math.round(100*r.pv)+' %':''}</td><td class="n">${r.jg}/${r.jp}</td><td class="n">${f1(r.moy)}</td><td class="n"><b>${f1(r.e.cote)}</b> <span class="${d>0.04?'up':d<-0.04?'dn':''}">${Math.abs(d)<0.05?'':'('+sgn(d)+' depuis le départ)'}</span></td></tr>`}).join('')+`</tbody></table></div></div>`;
+  $('g-sort').onclick=e=>{const b=e.target.closest('button');if(b){gSort=b.dataset.gs;renderGlobal()}}}
+function renderRank(){
+  $('rk-mode').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rm2===rkMode));
+  const gl=rkMode==='global';$('global').hidden=!gl;$('valid').hidden=gl;$('rank').hidden=gl;
+  $('rk-hint').textContent=gl?'Niveau actuel : la meilleure mesure de la force d\'un élève, car il tient compte de qui il a eu en face et à côté. Jeux par match et % de victoires : ce qu\'il a réellement réalisé, mais dépendant des partenaires et adversaires tirés.':'Classement de la séance : moyenne de jeux gagnés par match, puis différence de jeux. La colonne « Niveau » montre l\'ajustement d\'après les résultats : un élève gagne en niveau quand son duo fait mieux que prévu vu la force des deux duos, et perd quand il fait moins bien. Les variations sont plafonnées à ±0,6 par séance.';
+  if(gl){renderGlobal();return}
+  const s=SS();
+  if(!s||s.gid!==cg||!s.plan){$('valid').innerHTML='';$('rank').innerHTML='<div class="empty">Le classement apparaîtra une fois les matchs générés et les premiers scores saisis.</div>';return}
+  const pend=deltas(s),hasScores=Object.keys(pend).length>0,changed=s.valid&&s.valid.h!==scoreHash(s);
+  const D=s.valid?s.valid.d:pend;
+  $('valid').innerHTML=`<div class="card">${!s.valid?`<h2>Fin de séance</h2><p style="margin:0">${hasScores?'Validez la séance pour mettre à jour les niveaux des élèves d\'après les résultats (colonne « Niveau » ci-dessous, en aperçu).':'Saisissez les scores dans l\'onglet 3, puis validez ici pour mettre à jour les niveaux.'}</p><div class="acts"><button class="btn pri" id="v-ok"${hasScores?'':' disabled'}>Valider la séance et mettre à jour les niveaux</button></div>`
+    :`<h2 class="up">✓ Séance validée</h2><p style="margin:0">${changed?'Des scores ont été modifiés depuis la validation : revalidez pour en tenir compte.':'Les niveaux des élèves ont été mis à jour d\'après cette séance.'}</p><div class="acts">${changed?'<button class="btn pri" id="v-re">Revalider avec les nouveaux scores</button>':''}<button class="btn" id="v-undo">Annuler la validation</button></div>`}</div>`;
+  if($('v-ok'))$('v-ok').onclick=()=>{applyD(pend,1);s.valid={d:pend,h:scoreHash(s),at:Date.now()};touch('sessions',s);renderAll()};
+  if($('v-re'))$('v-re').onclick=()=>{applyD(s.valid.d,-1);const d=deltas(s);applyD(d,1);s.valid={d,h:scoreHash(s),at:Date.now()};touch('sessions',s);renderAll()};
+  if($('v-undo'))$('v-undo').onclick=e=>{const b=e.target;if(!b.classList.contains('warn')){b.classList.add('warn');b.textContent='Confirmer l\'annulation';return}applyD(s.valid.d,-1);s.valid=null;touch('sessions',s);renderAll()};
+  $('rank').innerHTML=s.plan.pools.map((p,pi)=>{const c=s.plan.c0,st=stats(s,pi).map(x=>({...x,moy:x.joues?x.jg/x.joues:0})).sort((a,b)=>b.moy-a.moy||(b.jg-b.jp)-(a.jg-a.jp)||b.v-a.v);
+    return`<div class="card"><h2>${s.npoules>1?'Poule '+(pi+1):'Classement de la séance'}</h2><div class="scroll"><table><thead><tr><th class="n">#</th><th>Élève</th><th class="n">Matchs</th><th class="n">V</th><th class="n">Jeux +/−</th><th class="n">Moy./match</th><th class="n">Niveau</th></tr></thead><tbody>`+
+    st.map((x,i)=>{const d=D[x.id]||0;return`<tr><td class="n rk">${x.joues?i+1:'–'}</td><td><button class="lk" data-fi="${esc(x.id)}">${esc(nmE(x.id,s))}</button></td><td class="n">${x.joues}</td><td class="n">${x.v}</td><td class="n">${x.jg}/${x.jp}</td><td class="n" style="font-weight:700">${f1(x.moy)}</td><td class="n">${f1(c[x.id])} → <b>${f1(clampL(c[x.id]+d))}</b> <span class="${d>0.04?'up':d<-0.04?'dn':''}">${Math.abs(d)<0.05?'':'('+sgn(d)+')'}</span></td></tr>`}).join('')+`</tbody></table></div></div>`}).join('');
+}
+
+/* ---------- onglet 5 : fiche élève ---------- */
+let ficheId=null,ficheRO=null;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-fi]');if(!b)return;ficheId=b.dataset.fi;show('fiche')});
+function ficheData(id){const g=G(),e=g.eleves.find(x=>x.id===id);if(!e)return null;
+  const ss=groupSessions().filter(s=>s.valid&&s.plan).reverse(),hist=[{i:0,v:e.niv0}],rows=[],part={},opp={};
+  const xs=['Départ',...ss.map(s=>fmtD(s.date).slice(0,5))],lv={};for(const x of g.eleves)lv[x.id]=x.niv0;const mean=()=>g.eleves.reduce((a,x)=>a+lv[x.id],0)/g.eleves.length,gm=[mean()];
+  ss.forEach((s,k)=>{for(const[i,c]of Object.entries(s.plan.c0))if(lv[i]!==undefined)lv[i]=clampL(c+(s.valid.d[i]||0));gm.push(mean())});
+  let si=0;
+  let j=0,v=0,jg=0,jp=0,better=0,cnt=0,pres=0;
+  for(const s of ss){si++;const inS=s.plan.c0[id]!==undefined;if(!inS){rows.push({s,abs:true});continue}pres++;
+    let sj=0,sv=0,sg=0,sp=0;const c=s.plan.c0;
+    for(const t of s.plan.tours)for(const x of t.m){if(x.sa===''||x.sb==='')continue;const k=x.a.includes(id)?'a':x.b.includes(id)?'b':null;if(!k)continue;
+      const o=k==='a'?'b':'a',me=+x['s'+k],ot=+x['s'+o],pa=x[k].find(y=>y!==id);sj++;sg+=me;sp+=ot;if(me>ot)sv++;
+      const P=part[pa]??={n:0,v:0};P.n++;if(me>ot)P.v++;for(const q of x[o]){const O=opp[q]??={n:0,v:0};O.n++;if(me>ot)O.v++}
+      if(me+ot>0){const R1=(c[x[k][0]]+c[x[k][1]])/2,R2=(c[x[o][0]]+c[x[o][1]])/2,E=1/(1+10**(-(R1-R2)/DIV));cnt++;if(me/(me+ot)>E+0.02)better++}}
+    const d=s.valid.d[id]||0;rows.push({s,sj,sv,sg,sp,c0:c[id],d});hist.push({i:si,v:clampL(c[id]+d)});j+=sj;v+=sv;jg+=sg;jp+=sp}
+  const rank=sorted(g).findIndex(x=>x.id===id)+1;
+  return{e,ss,hist,xs,gm,rows,part,opp,j,v,jg,jp,better,cnt,pres,rank,n:g.eleves.length}}
+function renderFiche(){
+  const g=G();if(!g||!g.eleves.length){$('v-fiche').innerHTML='<div class="empty">Ajoutez d\'abord des élèves dans l\'onglet 1.</div>';return}
+  if(!g.eleves.find(x=>x.id===ficheId))ficheId=sorted(g)[0].id;
+  const F=ficheData(ficheId),e=F.e,dt=e.cote-e.niv0,nmOf=id=>nmE(id,null);
+  const top=(o,min)=>Object.entries(o).filter(([,x])=>x.n>=min).sort((a,b)=>b[1].n-a[1].n||b[1].v-a[1].v);
+  const pl=top(F.part,1);
+  $('v-fiche').innerHTML=`<div class="card"><label for="fi-sel">Élève</label><select id="fi-sel">${sorted(g).map(x=>`<option value="${esc(x.id)}"${x.id===ficheId?' selected':''}>${esc(x.nom)} · ${f1(x.cote)}</option>`).join('')}</select></div>
+  <div class="card"><div class="fhead"><div><h2 style="font-size:clamp(28px,5vw,40px);margin:0">${esc(e.nom)}</h2><p style="margin:4px 0 0;color:var(--mut)">${F.rank}<sup>e</sup> du groupe sur ${F.n} · départ ${f1(e.niv0)}</p></div><div style="text-align:right"><div class="big">${f1(e.cote)}</div><span class="${dt>0.04?'up':dt<-0.04?'dn':''}" style="font-weight:600">${Math.abs(dt)<0.05?'stable':sgn(dt)+' depuis le départ'}</span></div></div>
+   <div class="fig" id="fi-fig" role="img" aria-label="Évolution du niveau"><svg id="fi-svg"></svg></div>
+   <p class="hint" style="display:flex;gap:18px;flex-wrap:wrap"><span><svg width="26" height="10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5" stroke="#2f7de1" stroke-width="3"/></svg> ${esc(e.nom)}</span><span><svg width="26" height="10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5" stroke="currentColor" stroke-opacity=".5" stroke-width="2" stroke-dasharray="6 5"/></svg> moyenne du groupe (${f1(F.gm[F.gm.length-1])})</span>${(()=>{if(F.gm.length<2)return'';const me=e.cote-e.niv0,gr=F.gm[F.gm.length-1]-F.gm[0],df=me-gr;return`<span><b>${Math.abs(df)<0.05?'Progresse au même rythme que le groupe':df>0?'Progresse plus vite que le groupe ('+sgn(df)+')':'Progresse moins vite que le groupe ('+sgn(df)+')'}</b></span>`})()}</p>
+   ${F.hist.length<2?'<p class="hint">La courbe se remplira à chaque séance validée.</p>':''}
+   <div class="kpis"><div class="kpi"><b>${F.pres}/${F.ss.length}</b><span>séances présent</span></div><div class="kpi"><b>${F.j}</b><span>matchs joués</span></div><div class="kpi"><b>${F.j?Math.round(100*F.v/F.j)+' %':'–'}</b><span>de victoires (${F.v} V)</span></div><div class="kpi"><b>${F.j?f1(F.jg/F.j):'–'}</b><span>jeux gagnés par match</span></div><div class="kpi"><b>${F.cnt?F.better+'/'+F.cnt:'–'}</b><span>matchs mieux que prévu</span></div></div></div>
+  <div class="card"><h2>Séance par séance</h2>${F.rows.length?`<div class="scroll"><table><thead><tr><th>Date</th><th class="n">Matchs</th><th class="n">V</th><th class="n">Jeux +/−</th><th class="n">Niveau</th></tr></thead><tbody>`+
+   [...F.rows].reverse().map(r=>r.abs?`<tr><td>${esc(fmtD(r.s.date))}</td><td colspan="4" style="color:var(--mut)">absent</td></tr>`:`<tr><td>${esc(fmtD(r.s.date))}</td><td class="n">${r.sj}</td><td class="n">${r.sv}</td><td class="n">${r.sg}/${r.sp}</td><td class="n">${f1(r.c0)} → <b>${f1(clampL(r.c0+r.d))}</b> <span class="${r.d>0.04?'up':r.d<-0.04?'dn':''}">${Math.abs(r.d)<0.05?'':'('+sgn(r.d)+')'}</span></td></tr>`).join('')+`</tbody></table></div>`:'<p class="hint">Aucune séance validée pour l\'instant.</p>'}</div>
+  <div class="card"><h2>Partenaires</h2>${pl.length?`<div class="scroll"><table><thead><tr><th>Avec</th><th class="n">Matchs ensemble</th><th class="n">Victoires</th></tr></thead><tbody>`+pl.map(([id,x])=>`<tr><td>${eMap()[id]?`<button class="lk" data-fi="${esc(id)}">${esc(nmOf(id))}</button>`:esc(nmOf(id))}</td><td class="n">${x.n}</td><td class="n">${x.v}</td></tr>`).join('')+`</tbody></table></div><p class="hint">${pl.length} partenaire${pl.length>1?'s':''} différent${pl.length>1?'s':''} sur ${g.eleves.length-1} possibles. Peu de matchs par duo : à lire comme une tendance, pas comme un verdict.</p>`:'<p class="hint">Pas encore de match joué.</p>'}</div>
+  <div class="acts"><button class="btn" id="fi-copy">Copier le bilan de l'élève</button><span class="msg" id="fi-msg" role="status"></span></div>`;
+  $('fi-sel').onchange=x=>{ficheId=x.target.value;renderFiche()};
+  $('fi-copy').onclick=async()=>{const t=`${e.nom} – ${g.nom}\nNiveau padel : ${f1(e.cote)} (départ ${f1(e.niv0)}, ${Math.abs(dt)<0.05?'stable':sgn(dt)})\nSéances : ${F.pres}/${F.ss.length} · Matchs : ${F.j} · Victoires : ${F.v}${F.j?' ('+Math.round(100*F.v/F.j)+' %)':''} · Jeux gagnés par match : ${F.j?f1(F.jg/F.j):'–'}\n`+F.rows.filter(r=>!r.abs).map(r=>`  ${fmtD(r.s.date)} : ${r.sv} V / ${r.sj} matchs, niveau ${f1(r.c0)} → ${f1(clampL(r.c0+r.d))}`).join('\n');
+    try{await navigator.clipboard.writeText(t);$('fi-msg').textContent='✓ Bilan copié.'}catch(x){$('fi-msg').textContent='Copie refusée par le navigateur.'}};
+  const svg=$('fi-svg'),H=F.hist,XS=F.xs,GM=F.gm;
+  const draw=()=>{const Wd=svg.clientWidth,Ht=svg.clientHeight;if(!Wd||!Ht)return;const pad={l:40,r:16,t:16,b:30},vs=[...H.map(p=>p.v),...GM],lo=Math.floor((Math.min(...vs)-0.3)*2)/2,hi=Math.ceil((Math.max(...vs)+0.3)*2)/2;
+    const X=i=>pad.l+(XS.length<2?(Wd-pad.l-pad.r)/2:i*(Wd-pad.l-pad.r)/(XS.length-1)),Y=v=>pad.t+(hi-v)*(Ht-pad.t-pad.b)/(hi-lo||1);
+    let o='';const step=hi-lo>2?1:0.5;for(let v=lo;v<=hi+1e-9;v+=step)o+=`<line x1="${pad.l}" x2="${Wd-pad.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".12"/><text x="${pad.l-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="currentColor" fill-opacity=".6">${f1(v)}</text>`;
+    const every=Math.max(1,Math.ceil(XS.length/(Wd<520?4:9)));
+    XS.forEach((l,i)=>{if(i%every===0||i===XS.length-1)o+=`<text x="${X(i)}" y="${Ht-8}" text-anchor="middle" font-size="12" fill="currentColor" fill-opacity=".6">${esc(l)}</text>`});
+    if(GM.length>1)o+=`<polyline points="${GM.map((v,i)=>X(i)+','+Y(v)).join(' ')}" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="2" stroke-dasharray="6 5"/>`;
+    const L=H[H.length-1];if(H.length>1)o+=`<path d="M${X(H[0].i)},${Ht-pad.b} ${H.map(p=>'L'+X(p.i)+','+Y(p.v)).join(' ')} L${X(L.i)},${Ht-pad.b}Z" fill="#2f7de1" fill-opacity=".12"/><polyline points="${H.map(p=>X(p.i)+','+Y(p.v)).join(' ')}" fill="none" stroke="#2f7de1" stroke-width="3" stroke-linejoin="round"/>`;
+    H.forEach((p,k)=>{const last=k===H.length-1;o+=`<circle cx="${X(p.i)}" cy="${Y(p.v)}" r="${last?6:4}" fill="${last?'#e3f04b':'#2f7de1'}" stroke="#12406b" stroke-width="${last?2:0}"/>`});
+    svg.innerHTML=o};
+  if(ficheRO)ficheRO.disconnect();ficheRO=new ResizeObserver(draw);ficheRO.observe(svg);draw();
+}
+
+/* ---------- navigation ---------- */
+function renderGroupSel(){const gs=Object.values(store.groupes).sort((a,b)=>a.nom.localeCompare(b.nom));
+  $('g-sel').innerHTML=gs.length?gs.map(g=>`<option value="${esc(g.id)}"${g.id===cg?' selected':''}>${esc(g.nom)}</option>`).join(''):'<option value="">Aucun groupe</option>'}
+function renderAll(){if(!store.groupes[cg])cg=Object.keys(store.groupes)[0]||null;if(cs&&store.sessions[cs]?.gid!==cg)cs=null;
+  renderGroupSel();renderEleves();if(view==='seance')renderSeance();renderPlan();renderRank();if(view==='fiche')renderFiche()}
+function show(v){view=v;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
+  if(v==='seance')renderSeance();if(v==='plan')renderPlan();if(v==='rank')renderRank();if(v==='fiche')renderFiche();
+  try{history.replaceState(null,'',v==='eleves'?location.pathname+location.search:'#'+v)}catch(e){}}
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['seance','plan','rank','fiche'].includes(h))show(h)});
+$('g-sel').onchange=e=>{cg=e.target.value;cs=null;saveCur();renderAll()};
+$('g-new').onclick=()=>newGroup('');
+function saveCur(){LS.set('pad2-cur',{g:cg,s:cs})}
+
+/* ---------- démarrage ---------- */
+{const p=LS.get('pad2-pending',{});Object.assign(store.groupes,p.groupes||{});Object.assign(store.sessions,p.sessions||{});for(const c of['groupes','sessions'])for(const id in store[c])dirty.add(c+'/'+id);
+ const cur=LS.get('pad2-cur',{});cg=cur.g||null;cs=cur.s||null;renderAll();const h=location.hash.slice(1);if(['seance','plan','rank'].includes(h))show(h)}
+const timer=setTimeout(()=>{if(mode==='wait')$('sync').textContent='Connexion lente… vous pouvez continuer, la sauvegarde suivra'},10000);
+function goLocal(){clearTimeout(timer);mode='local';const l=LS.get('pad2-local',{});
+  for(const c of['groupes','sessions'])store[c]={...(l[c]||{}),...store[c]};LS.set('pad2-local',store);LS.set('pad2-pending',{});dirty.clear();
+  $('sync').textContent='Enregistré sur cet appareil seulement';renderAll()}
+if(window.claude?.use){
+  claude.use('downloads').then(d=>dlc=d).catch(()=>{});
+  claude.use('db').then(d=>{if(!d)return goLocal();db=d;const got={};
+    for(const coll of['groupes','sessions'])db.collection(coll).onSnapshot(snap=>{clearTimeout(timer);got[coll]=1;let ch=false;const seen=new Set();
+      for(const x of snap.docs){const v=x.data();if(!v||!v.id)continue;seen.add(v.id);if(dirty.has(coll+'/'+v.id))continue;const loc=store[coll][v.id];if(!loc||loc.ts!==v.ts){store[coll][v.id]=clone(v);ch=true}}
+      if(!snap.metadata?.fromCache)for(const id of Object.keys(store[coll]))if(!seen.has(id)&&!dirty.has(coll+'/'+id)){delete store[coll][id];ch=true}
+      if(mode!=='db'&&got.groupes&&got.sessions){mode='db';LS.set('pad2-pending',{});if(dirty.size)flush()}
+      $('sync').textContent=snap.metadata?.fromCache?'Hors ligne : synchronisation au retour du réseau':'✓ Synchronisé';
+      if(ch){const a=document.activeElement;if(!(a&&a.matches('input,textarea')&&a.closest('main')))renderAll()}
+    },err=>{$('sync').textContent='Lecture impossible : '+(err?.code||'erreur')});
+  }).catch(goLocal);
+}else goLocal();
+}
+</script>
+</body>
+</html>

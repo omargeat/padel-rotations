@@ -1,0 +1,19 @@
+# Padel – rotations
+
+Appli web pour organiser les séances de padel en EPS : élèves inscrits avec leur niveau padel (1 à 10), rotations en double façon americano (partenaires qui tournent, repos équitables, matchs équilibrés en niveau), saisie des scores, classement, et niveaux qui s'ajustent après chaque séance.
+
+## Utilisation
+
+Ouvrir la page (GitHub Pages) sur un téléphone, une tablette ou un ordinateur :
+
+1. **Élèves inscrits** : créer un groupe, importer la liste (fichier Excel/CSV ou copier-coller), saisir les niveaux.
+2. **Séance du jour** : cocher les présents, régler terrains, durée et priorité, générer les matchs.
+3. **Matchs & scores** : copier la liste des matchs, saisir les jeux ; bouton « Arrivée ou départ » en cours de séance.
+4. **Classement & niveaux** : valider la séance pour mettre à jour les niveaux ; vue générale de toutes les séances.
+5. **Fiche élève** : progression, chiffres clés, partenaires, bilan à copier.
+
+## Où sont les données ?
+
+Dans cette version, les données restent **dans le navigateur de l'appareil utilisé** (stockage local). Utiliser toujours le même appareil et le même navigateur ; vider les données du navigateur efface les groupes.
+
+Un seul fichier : `index.html`, sans installation.
