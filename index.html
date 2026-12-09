@@ -343,7 +343,7 @@ function newSession(){const g=G();if(!g)return;const prev=groupSessions()[0];
   touch('sessions',s);cs=s.id;saveCur();return s}
 function presList(s){const m=eMap();return s.presents.filter(id=>m[id]).sort((a,b)=>m[b].cote-m[a].cote)}
 function poolsOf(s){const p=presList(s);if(s.npoules===1)return[p];const n1=s.n1||defN1(p.length);return[p.slice(0,n1),p.slice(n1)]}
-function defN1(n){let a=Math.round(n/2);for(const d of[0,1,-1,2,-2])if((a+d)%4===0&&a+d>=4&&n-a-d>=4)return a+d;return a}
+function defN1(n){return Math.ceil(n/2)}
 const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,prio:s.prio,mix:s.mix});
 function renderSeance(){
   const g=G();if(!g){$('v-seance').innerHTML='<div class="empty">Créez d\'abord un groupe dans « Élèves inscrits ».</div>';return}
