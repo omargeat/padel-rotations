@@ -342,8 +342,10 @@ function newSession(){const g=G();if(!g)return;const prev=groupSessions()[0];
   if(prev)for(const k of['terrains','npoules','duree','tmin','tours','toursAuto','prio','mix'])s[k]=prev[k];
   touch('sessions',s);cs=s.id;saveCur();return s}
 function presList(s){const m=eMap();return s.presents.filter(id=>m[id]).sort((a,b)=>m[b].cote-m[a].cote)}
-function poolsOf(s){const p=presList(s);if(s.npoules===1)return[p];const n1=s.n1||defN1(p.length);return[p.slice(0,n1),p.slice(n1)]}
-function defN1(n){return Math.ceil(n/2)}
+function poolsOf(s){const p=presList(s);if(s.npoules===1)return[p];const m=eMap(),n1=s.n1||defN1(p.length,p.map(id=>m[id].cote));return[p.slice(0,n1),p.slice(n1)]}
+function defN1(n,cotes){const a=Math.floor(n/2),b=Math.ceil(n/2);if(a===b||!cotes)return b;
+  const sse=v=>{const m=v.reduce((s,x)=>s+x,0)/v.length;return v.reduce((s,x)=>s+(x-m)**2,0)};
+  const cost=k=>sse(cotes.slice(0,k))+sse(cotes.slice(k));return cost(a)<cost(b)?a:b}
 const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,prio:s.prio,mix:s.mix});
 function renderSeance(){
   const g=G();if(!g){$('v-seance').innerHTML='<div class="empty">Créez d\'abord un groupe dans « Élèves inscrits ».</div>';return}
