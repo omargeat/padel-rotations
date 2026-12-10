@@ -691,7 +691,7 @@ function renderGroupSel(){const gs=Object.values(store.groupes).sort((a,b)=>a.no
   $('g-sel').innerHTML=gs.length?gs.map(g=>`<option value="${esc(g.id)}"${g.id===cg?' selected':''}>${esc(g.nom)}</option>`).join(''):'<option value="">Aucun groupe</option>'}
 function renderAll(){if(!store.groupes[cg])cg=Object.keys(store.groupes)[0]||null;if(cs&&store.sessions[cs]?.gid!==cg)cs=null;
   renderGroupSel();renderEleves();if(view==='seance')renderSeance();renderPlan();renderRank();if(view==='fiche')renderFiche()}
-function show(v){view=v;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
+function show(v){if(v!==view)try{window.scrollTo(0,0)}catch(e){}view=v;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+v);
   if(v==='seance')renderSeance();if(v==='plan')renderPlan();if(v==='rank')renderRank();if(v==='fiche')renderFiche();
   try{history.replaceState(null,'',v==='eleves'?location.pathname+location.search:'#'+v)}catch(e){}}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};
