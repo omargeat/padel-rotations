@@ -357,13 +357,29 @@ function defN1(n,cotes){const a=Math.floor(n/2),b=Math.ceil(n/2);if(a===b||!cote
 const eff=s=>{s.prio='mix';s.mix=s.npoules===1};
 const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,pov:s.npoules>1?JSON.stringify(s.pov||{}):'',prio:s.prio,mix:s.mix,f:s.format||'shuffle',...(s.format==='fixe'?{tm:s.tmode,te:JSON.stringify(teamsOf(s))}:{})});
 /* ---- doubles fixes : équipes ---- */
-function autoTeams(ids,mode){const m=eMap(),c=id=>m[id]?.cote??4,n=ids.length;if(n<2)return[];
+/* duos déjà formés aux séances précédentes du groupe (doubles fixes) */
+function pairHist(s){const H={};for(const x of Object.values(store.sessions)){if(x.gid!==s.gid||x.id===s.id||!x.plan?.teams)continue;if(!(x.date<s.date||(x.date===s.date&&x.id<s.id)))continue;
+  for(const tp of x.plan.teams){if(!Array.isArray(tp)||!Array.isArray(tp[0]))continue;for(const t of tp)for(let i=0;i<t.length;i++)for(let j=i+1;j<t.length;j++){const k=[t[i],t[j]].sort().join('|');(H[k]??=[]).push(x.date)}}}return H}
+const hKey=(a,b)=>[a,b].sort().join('|');
+function autoTeams(ids,mode,H){const T0=autoTeams0(ids,mode);if(mode==='niv'||!H||!Object.keys(H).length||T0.length<2)return T0;
+  const m=eMap(),c=id=>m[id]?.cote??4,st=t=>t.reduce((a,id)=>a+c(id),0)*2/t.length,mu=T0.reduce((a,t)=>a+st(t),0)/T0.length;
+  const pen=t=>{let v=0;for(let i=0;i<t.length;i++)for(let j=i+1;j<t.length;j++)v+=(H[hKey(t[i],t[j])]||[]).length;return v};
+  const tc=t=>(st(t)-mu)**2+3*pen(t),tot=T=>T.reduce((a,t)=>a+tc(t),0);
+  const local=T=>{for(let it=0;it<300;it++){let best=null,bd=-1e-9;
+    for(let a=0;a<T.length;a++)for(let b=a+1;b<T.length;b++)for(let i=0;i<T[a].length;i++)for(let j=0;j<T[b].length;j++){
+      const A=[...T[a]],B=[...T[b]];[A[i],B[j]]=[B[j],A[i]];const d=tc(A)+tc(B)-tc(T[a])-tc(T[b]);if(d<bd){bd=d;best=[a,b,A,B]}}
+    if(!best)break;T[best[0]]=best[2];T[best[1]]=best[3]}return T};
+  // plusieurs départs : la composition « fort + faible » décalée d'un cran à chaque fois (déterministe)
+  const top=T0.map(t=>t[0]),bot=T0.map(t=>t.slice(1));let best=null,bc=1e18;
+  for(let sh=0;sh<T0.length;sh++){const T=local(top.map((a,i)=>[a,...bot[(i+sh)%T0.length]]));const v=tot(T);if(v<bc-1e-9){bc=v;best=T}}
+  return best}
+function autoTeams0(ids,mode){const m=eMap(),c=id=>m[id]?.cote??4,n=ids.length;if(n<2)return[];
   let base=[...ids],extra=null;if(n%2){const i=mode==='niv'?n-1:Math.floor(n/2);extra=base.splice(i,1)[0]}
   const T=[];if(mode==='niv')for(let i=0;i<base.length;i+=2)T.push([base[i],base[i+1]]);else for(let i=0;i<base.length/2;i++)T.push([base[i],base[base.length-1-i]]);
   if(extra){if(mode==='niv'||!T.length)T[T.length-1].push(extra);else{const st=T.map(t=>c(t[0])+c(t[1]));T[st.indexOf(Math.min(...st))].push(extra)}}
   return T}
 function teamsOf(s){const pools=poolsOf(s);return pools.map((p,pi)=>{const t=s.teams?.[pi],flat=t?t.flat():[];
-  return t&&flat.length===p.length&&p.every(id=>flat.includes(id))&&t.every(x=>x.length>=2)?t:autoTeams(p,s.tmode||'bal')})}
+  return t&&flat.length===p.length&&p.every(id=>flat.includes(id))&&t.every(x=>x.length>=2)?t:autoTeams(p,s.tmode||'bal',pairHist(s))})}
 function tStrength(t,c){const v=t.map(id=>c[id]??4);return v.reduce((a,b)=>a+b,0)*2/v.length}
 function tPlayers(t,k){return t.length===2?[t[0],t[1]]:[t[k%3],t[(k+1)%3]]}
 function buildT(n,c,T,L,Wb,ini){
@@ -379,10 +395,10 @@ function teamRounds(rs,teams,pi,off,cnt){return rs.map(r=>{const m=[],rr=[];r.m.
     m.push({p:pi,t:off+mi+1,a:pa,b:pb,ta:a,tb:b,sa:'',sb:''});for(const[ti,pl]of[[a,pa],[b,pb]])for(const id of teams[ti])if(!pl.includes(id))rr.push([pi,id])});
   r.r.forEach(ti=>teams[ti].forEach(id=>rr.push([pi,id])));return{m,r:rr}})}
 let swapSel=null;
-function teamsCard(s){const m=eMap(),T=teamsOf(s);
+function teamsCard(s){const H=pairHist(s),m=eMap(),T=teamsOf(s);
   return`<div class="card"><h2>Équipes</h2><div class="row" style="margin-bottom:10px"><div><label>Composition automatique</label><div class="seg"><button data-tm="bal" aria-pressed="${(s.tmode||'bal')==='bal'}">Équilibrées : un fort + un moins fort</button><button data-tm="niv" aria-pressed="${s.tmode==='niv'}">Même niveau : forts ensemble</button></div></div></div>
-   <p class="hint" style="margin:0 0 10px">Pour échanger deux élèves, touchez l'un puis l'autre.${s.teams?' <button class="mini" id="t-auto">Revenir à la composition automatique</button>':''}</p>
-   ${T.map((tp,pi)=>`${T.length>1?`<h3 style="margin:10px 0 6px;font-size:19px">Poule ${pi+1}</h3>`:''}<div class="teams">${tp.map((t,ti)=>`<div class="team"><span class="tn">Équipe ${ti+1}</span>${t.map((id,k)=>`<button class="chip${swapSel&&swapSel.pi===pi&&swapSel.id===id?' sel':''}" data-sw="${pi}" data-sid="${esc(id)}">${esc(m[id]?.nom||'?')} <small>${m[id]?.todo?'?':f1(m[id]?.cote??4)}</small></button>`).join('')}<span class="ts">${f1(t.reduce((a,id)=>a+(m[id]?.cote??4),0)/t.length*2)}</span>${t.length===3?'<span class="hint" style="margin:0;width:100%">Équipe de 3 : à chaque match, deux jouent et le troisième se repose, à tour de rôle.</span>':''}</div>`).join('')}</div>`).join('')}</div>`}
+   <p class="hint" style="margin:0 0 10px">${(s.tmode||'bal')==='bal'&&Object.keys(H).length?'Composition équilibrée qui évite les duos déjà formés aux séances précédentes. ':''}Pour échanger deux élèves, touchez l'un puis l'autre.${s.teams?' <button class="mini" id="t-auto">Revenir à la composition automatique</button>':''}</p>
+   ${T.map((tp,pi)=>`${T.length>1?`<h3 style="margin:10px 0 6px;font-size:19px">Poule ${pi+1}</h3>`:''}<div class="teams">${tp.map((t,ti)=>`<div class="team"><span class="tn">Équipe ${ti+1}</span>${t.map((id,k)=>`<button class="chip${swapSel&&swapSel.pi===pi&&swapSel.id===id?' sel':''}" data-sw="${pi}" data-sid="${esc(id)}">${esc(m[id]?.nom||'?')} <small>${m[id]?.todo?'?':f1(m[id]?.cote??4)}</small></button>`).join('')}<span class="ts">${f1(t.reduce((a,id)=>a+(m[id]?.cote??4),0)/t.length*2)}</span>${(()=>{const d=[];for(let i=0;i<t.length;i++)for(let j=i+1;j<t.length;j++)for(const x of H[hKey(t[i],t[j])]||[])d.push(fmtD(x).slice(0,5));return d.length?`<span class="hint" style="margin:0;width:100%">Déjà ensemble le ${[...new Set(d)].join(', ')}</span>`:''})()}${t.length===3?'<span class="hint" style="margin:0;width:100%">Équipe de 3 : à chaque match, deux jouent et le troisième se repose, à tour de rôle.</span>':''}</div>`).join('')}</div>`).join('')}</div>`}
 function renderSeance(){
   const g=G();if(!g){$('v-seance').innerHTML='<div class="empty">Créez d\'abord un groupe dans « Élèves inscrits ».</div>';return}
   if(!g.eleves.length){$('v-seance').innerHTML='<div class="empty">Ajoutez d\'abord les élèves inscrits dans l\'onglet 1.</div>';return}
