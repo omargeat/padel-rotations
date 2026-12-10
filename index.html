@@ -354,6 +354,7 @@ function poolsOf(s){const b=basePools(s);if(s.npoules===1||!s.pov)return b;const
 function defN1(n,cotes){const a=Math.floor(n/2),b=Math.ceil(n/2);if(a===b||!cotes)return b;
   const sse=v=>{const m=v.reduce((s,x)=>s+x,0)/v.length;return v.reduce((s,x)=>s+(x-m)**2,0)};
   const cost=k=>sse(cotes.slice(0,k))+sse(cotes.slice(k));return cost(a)<cost(b)?a:b}
+const eff=s=>{s.prio='mix';s.mix=s.npoules===1};
 const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,pov:s.npoules>1?JSON.stringify(s.pov||{}):'',prio:s.prio,mix:s.mix,f:s.format||'shuffle',...(s.format==='fixe'?{tm:s.tmode,te:JSON.stringify(teamsOf(s))}:{})});
 /* ---- doubles fixes : équipes ---- */
 function autoTeams(ids,mode){const m=eMap(),c=id=>m[id]?.cote??4,n=ids.length;if(n<2)return[];
@@ -395,7 +396,7 @@ function renderSeance(){
     else{const per=k*4*s.tours/n;h=`<div class="info">${s.npoules>1?`<span class="tag n${i+1}">Poule ${i+1}</span> ${n} élèves (niveaux ${f1(m[p[n-1]].cote)} à ${f1(m[p[0]].cote)}) · `:''}Terrain${c>1?'s':''} <b>${off+1}${c>1?'–'+(off+c):''}</b> · <b>${k}</b> match${k>1?'s':''} par tour · <b>${nr}</b> au repos par tour · ≈ <b>${Number.isInteger(per)?per:per.toFixed(1).replace('.',',')}</b> matchs par élève</div>`}
     off+=c;return h});
   const free=s.terrains-cs_.reduce((a,b)=>a+b,0),pi={};pools.forEach((p,i)=>p.forEach(id=>pi[id]=i));
-  const stale=s.plan&&JSON.stringify(s.plan.sig)!==JSON.stringify(sig(s));
+  eff(s);const stale=s.plan&&JSON.stringify(s.plan.sig)!==JSON.stringify(sig(s));
   $('v-seance').innerHTML=`<div class="card"><div class="row">
       <div><label for="s-sel">Séance</label><select id="s-sel">${ls.map(x=>`<option value="${esc(x.id)}"${x.id===s.id?' selected':''}>${esc(fmtD(x.date))}${x.valid?' ✓':''}</option>`).join('')}</select></div>
       <div><label for="s-date">Date</label><input id="s-date" type="date" value="${esc(s.date)}"></div>
@@ -416,15 +417,12 @@ function renderSeance(){
       <div><label for="f-duree">Temps de jeu (min)</label><input id="f-duree" data-f="duree" inputmode="numeric" value="${s.duree}"></div>
       <div><label for="f-tmin">Durée d'un tour (min)</label><input id="f-tmin" data-f="tmin" inputmode="numeric" value="${s.tmin}"></div>
       <div><label for="f-tours">Nombre de tours</label><div class="cnt"><button data-c="tours" data-d="-1" aria-label="Un tour de moins">−</button><input id="f-tours" data-f="tours" inputmode="numeric" value="${s.tours}"><button data-c="tours" data-d="1" aria-label="Un tour de plus">+</button></div></div></div>
-     <div style="margin-top:12px"><label>Priorité</label><div class="seg"><button data-pr2="var" aria-pressed="${s.prio==='var'}">${fx?'Varier les adversaires':'Varier les partenaires'}</button><button data-pr2="mix" aria-pressed="${s.prio==='mix'}">Compromis</button><button data-pr2="equi" aria-pressed="${s.prio==='equi'}">Matchs équilibrés</button></div>
-     <p class="hint">${fx?'« Matchs équilibrés » fait surtout se rencontrer des équipes de niveau proche, quitte à rejouer contre la même équipe ; « Varier les adversaires » fait rencontrer le plus d\'équipes différentes possible.':'Un match est équilibré quand les deux duos ont le même total de niveaux. « Matchs équilibrés » accepte que des duos se reforment ; « Varier les partenaires » l\'évite à tout prix.'}</p>
-     <label class="chk"${fx?' hidden':''}><input type="checkbox" id="f-mix"${s.mix?' checked':''}> <span><b>Mélanger les niveaux sur chaque terrain</b><br>Évite de mettre les quatre plus forts sur un terrain et les quatre plus faibles sur l'autre. Utile en poule unique, inutile avec deux poules de niveau.</span></label></div>
+     <p class="hint" style="margin-top:12px">${fx?(s.npoules>1?'Dans chaque poule, les équipes de niveau proche se rencontrent en priorité, en variant les adversaires.':'Les équipes de niveau proche se rencontrent en priorité, en variant les adversaires.'):(s.npoules>1?'Dans chaque poule : partenaires qui changent et matchs équilibrés (même total de niveaux de chaque côté du filet).':'Poule unique : niveaux mélangés sur chaque terrain, partenaires qui changent et matchs équilibrés (même total de niveaux de chaque côté du filet).')}</p>
      ${infos.join('')}${free>0?`<div class="info">${free} terrain${free>1?'s':''} ne servir${free>1?'ont':'a'} pas : pas assez de joueurs.</div>`:''}</div>
    <div class="acts"><button class="btn pri" id="gen">${s.plan?'Régénérer les matchs':'Générer les matchs'}</button><span class="msg" id="genmsg" role="status">${stale?'Les réglages ou les présents ont changé depuis la génération : régénérez.':''}${s.valid?' Séance déjà validée.':''}</span></div>`;
   $('s-sel').onchange=e=>{cs=e.target.value;saveCur();renderAll()};
   $('s-new').onclick=()=>{newSession();renderAll()};
   $('s-date').onchange=e=>{s.date=e.target.value;touch('sessions',s);renderSeance()};
-  $('f-mix').onchange=e=>{s.mix=e.target.checked;touch('sessions',s);renderSeance()};
   $('gen').onclick=()=>generate(s);
 }
 $('v-seance').addEventListener('change',e=>{const s=SS(),t=e.target;if(!s)return;
@@ -460,7 +458,7 @@ function generate(s){
   if(s.valid){$('genmsg').textContent='Séance déjà validée : annulez la validation (onglet 4) avant de régénérer.';return}
   const has=s.plan&&s.plan.tours.some(t=>t.m.some(x=>x.sa!==''||x.sb!==''));
   if(has&&!btn.classList.contains('warn')){btn.classList.add('warn');btn.textContent='Confirmer : les scores saisis seront effacés';return}
-  btn.disabled=true;$('genmsg').textContent='Calcul des rotations…';
+  eff(s);btn.disabled=true;$('genmsg').textContent='Calcul des rotations…';
   setTimeout(()=>{
     const tours=Array.from({length:s.tours},()=>({m:[],r:[]}));let off=0;const c0={},names={};for(const p of pools)for(const id of p){c0[id]=m[id].cote;names[id]=m[id].nom}
     if(s.format==='fixe'){const TE=teamsOf(s);
@@ -547,7 +545,7 @@ $('chg-open').onclick=()=>{const s=SS();if(!s?.plan)return;if(s.valid){$('chg').
     if(lost&&!b.classList.contains('warn')){b.classList.add('warn');b.textContent='Confirmer : les scores des tours recalculés seront effacés';return}
     const r=replan(s,k,ids);if(r){$('chg-msg').textContent=r;b.classList.remove('warn');b.textContent='Recalculer les tours restants';return}
     $('chg').innerHTML='';renderPlan();$('cpmsg').textContent=`✓ Tours ${k+1} à ${s.plan.tours.length} recalculés.`}};
-function replan(s,k,ids){
+function replan(s,k,ids){eff(s);
   const m=eMap(),c0=s.plan.c0,act=ids.filter(id=>m[id]);for(const id of act)if(c0[id]===undefined){c0[id]=m[id].cote;s.plan.names[id]=m[id].nom}
   // répartition dans les poules : on garde la poule de chacun, un arrivant va dans la poule de son niveau
   const pools=s.plan.pools.map(p=>[...p]);

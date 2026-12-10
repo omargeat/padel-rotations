@@ -7,7 +7,7 @@ Appli web pour organiser les séances de padel en EPS : élèves inscrits avec l
 Ouvrir la page (GitHub Pages) sur un téléphone, une tablette ou un ordinateur :
 
 1. **Élèves inscrits** : créer un groupe, importer la liste (fichier Excel/CSV ou copier-coller), saisir les niveaux.
-2. **Séance du jour** : cocher les présents, choisir le format (shuffle ou doubles fixes), régler terrains, poules, durée et priorité, générer les matchs.
+2. **Séance du jour** : cocher les présents, régler terrains et poules, choisir le format (shuffle ou doubles fixes), la durée, générer les matchs (niveaux mélangés et matchs équilibrés automatiquement).
 3. **Matchs & scores** : copier la liste des matchs, saisir les jeux ; bouton « Arrivée ou départ » en cours de séance.
 4. **Classement & niveaux** : valider la séance pour mettre à jour les niveaux ; vue générale de toutes les séances.
 5. **Fiche élève** : progression, chiffres clés, partenaires, bilan à copier.
