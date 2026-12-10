@@ -177,7 +177,7 @@ const fmtD=s=>{const[y,m,d]=String(s||'').split('-');return d?d+'/'+m+'/'+y:''};
 const f1=v=>(Math.round(v*10)/10).toFixed(1).replace('.',',');
 const sgn=v=>(v>0?'+':v<0?'−':'')+f1(Math.abs(v));
 const num=s=>{const v=parseFloat(String(s).replace(',','.'));return isFinite(v)?v:NaN};
-const clampL=v=>Math.max(1,Math.min(10,Math.round(v*100)/100));
+const clampL=v=>Math.max(0,Math.min(10,Math.round(v*100)/100));
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -212,14 +212,14 @@ function renderEleves(keep=false){
   lastOrder=el.map(e=>e.id);const todo=g.eleves.filter(e=>e.todo).length,unsorted=el.some((e,i)=>e.id!==fresh[i].id);
   const played={};for(const s of Object.values(store.sessions))if(s.gid===cg&&s.valid)for(const id of Object.keys(s.valid.d||{}))played[id]=(played[id]||0)+1;
   $('v-eleves').innerHTML=`<div class="card"><div class="row"><div><label for="g-nom">Nom du groupe</label><input id="g-nom" value="${esc(g.nom)}"></div><div style="align-self:end;text-align:right"><button class="btn" id="g-del">Supprimer ce groupe</button></div></div><p class="msg" id="g-delmsg" role="status" style="margin:6px 0 0"></p>
-   <p class="hint">Niveau = échelle du padel, de 1 (débutant) à 10 (pro) ; les demi-points sont possibles (4,5). Donnez un premier niveau à l'inscription : il s'ajuste ensuite tout seul à la fin de chaque séance validée. Vous pouvez toujours le corriger à la main.</p></div>
+   <p class="hint">Niveau = échelle du padel, de 0 (faible) à 10 (pro) ; les décimales sont possibles avec une virgule (4,5). Donnez un premier niveau à l'inscription : il s'ajuste ensuite tout seul à la fin de chaque séance validée. Vous pouvez toujours le corriger à la main.</p></div>
    <div class="card"><h2>${el.length} élève${el.length>1?'s':''} inscrit${el.length>1?'s':''}</h2><p class="hint" id="todo-n" style="margin:-4px 0 8px">${todo?`<b class="dn">${todo} niveau${todo>1?'x':''} à saisir</b> (en orange) : tapez le niveau puis Entrée pour passer à l'élève suivant.`:''}</p>${unsorted?'<div class="acts" style="margin:0 0 8px"><button class="mini" id="e-sort">Trier par niveau</button></div>':''}${el.length?`<div class="scroll"><table class="el"><thead><tr><th class="n">#</th><th>Nom</th><th class="n">Niveau</th><th>Évolution · séances</th></tr></thead><tbody>`+
    el.map((e,i)=>{const d=e.cote-e.niv0;return`<tr><td class="n rk">${i+1}</td><td><input class="nmi" data-en="${esc(e.id)}" value="${esc(e.nom)}" aria-label="Nom"></td><td class="n"><input class="lv${e.todo?' todo':''}" data-el="${esc(e.id)}" inputmode="decimal" enterkeyhint="next" value="${e.todo?'':f1(e.cote)}" placeholder="?" aria-label="Niveau de ${esc(e.nom)}"></td><td class="x"><div class="xf"><span class="${d>0.05?'up':d<-0.05?'dn':''}">${Math.abs(d)<0.05?'=':sgn(d)} <small>(départ ${f1(e.niv0)})</small></span><span>${played[e.id]||0} séance${(played[e.id]||0)>1?'s':''}</span><span><button class="mini" data-fi="${esc(e.id)}">Fiche</button> <button class="mini" data-rm="${esc(e.id)}">Retirer</button></span></div></td></tr>`}).join('')+`</tbody></table></div>`:'<p class="hint">Aucun élève pour l\'instant : ajoutez-les ci-dessous.</p>'}</div>
    <div class="card"><h2>Importer la liste des inscrits</h2>
      <label for="a-file">Fichier Excel ou CSV (.xlsx, .xls, .csv)</label><input id="a-file" type="file" accept=".xlsx,.xls,.ods,.csv,.txt">
      <label for="a-list" style="margin-top:12px">… ou collez ici ce que vous avez copié (cellules Excel, liste Pronote, mail…). Seuls le prénom et l'initiale du nom seront conservés.</label><textarea id="a-list" placeholder="Sélectionnez les cellules dans Excel, Copier, puis Coller ici"></textarea>
      <div id="a-prev" class="imp"></div><span class="msg" id="a-msg" role="status"></span></div>
-   <div class="card"><h2>Ajouter un élève</h2><div class="row"><div style="grid-column:span 2"><label for="a-nom">Nom</label><input id="a-nom" autocomplete="off" placeholder="Prénom Nom (seule l'initiale du nom est gardée)"></div><div><label for="a-lv">Niveau padel</label><input id="a-lv" inputmode="decimal" placeholder="ex. 4,5"></div></div>
+   <div class="card"><h2>Ajouter un élève</h2><div class="row"><div style="grid-column:span 2"><label for="a-nom">Nom</label><input id="a-nom" autocomplete="off" placeholder="Prénom Nom (seule l'initiale du nom est gardée)"></div><div><label for="a-lv">Niveau padel</label><input id="a-lv" inputmode="decimal" placeholder="ex. 4,5"><p class="hint" style="margin:4px 0 0">De 0 (faible) à 10 (pro). Virgule autorisée : 4,5 ou 3,8.</p></div></div>
    <div class="acts" style="margin-top:10px"><button class="btn pri" id="a-add">Ajouter</button></div></div>`;
   $('g-nom').oninput=e=>{g.nom=e.target.value;touch('groupes',g);renderGroupSel()};
   $('g-del').onclick=e=>{const b=e.target,ns=Object.values(store.sessions).filter(s=>s.gid===g.id).length;
@@ -260,7 +260,7 @@ function impList(){const{rows,hdr,no,pr,lv}=IMP,out=[];
   for(const r of hdr?rows.slice(1):rows){let n=(r[no]||'').trim(),l=null;
     if(IMP.nc===1){const m=n.match(/^(.*?)[\s;,]+(\d+(?:[.,]\d+)?)$/);if(m&&num(m[2])<=10){n=m[1];l=clampL(num(m[2]))}}
     let p=pr>=0?(r[pr]||'').trim():'';if(pr<0)[p,n]=splitFull(n);
-    if(lv>=0&&isFinite(num(r[lv]))&&num(r[lv])<=10&&num(r[lv])>=1)l=clampL(num(r[lv]));if(p||n)out.push({p:p||n,n:p?n:'',l})}
+    if(lv>=0&&isFinite(num(r[lv]))&&num(r[lv])<=10&&num(r[lv])>=0)l=clampL(num(r[lv]));if(p||n)out.push({p:p||n,n:p?n:'',l})}
   return out}
 /* ---- noms courts : « Prénom N. » ---- */
 function splitFull(s){const t=s.trim().split(/\s+/).filter(Boolean),isC=w=>/\p{L}{2}/u.test(w)&&w===w.toUpperCase()&&w!==w.toLowerCase();
@@ -304,7 +304,7 @@ $('v-eleves').addEventListener('change',e=>{const t=e.target,g=G();if(!g)return;
   if(t.dataset.el)commitLv(t);
   if(t.dataset.en){const el=g.eleves.find(x=>x.id===t.dataset.en);if(el&&t.value.trim()){el.nom=t.value.trim();touch('groupes',g)}}});
 function commitLv(t){const g=G(),el=g.eleves.find(x=>x.id===t.dataset.el);if(!el)return;const v=num(t.value);
-  if(!isFinite(v)||v<1||v>10){t.value=el.todo?'':f1(el.cote);return}
+  if(!isFinite(v)||v<0||v>10){t.value=el.todo?'':f1(el.cote);return}
   const played=Object.values(store.sessions).some(s=>s.gid===cg&&s.valid&&s.valid.d[el.id]!==undefined);
   el.cote=clampL(v);if(el.todo||!played)el.niv0=el.cote;delete el.todo;touch('groupes',g);
   t.value=f1(el.cote);t.classList.remove('todo');const n=g.eleves.filter(e=>e.todo).length,tn=$('todo-n');

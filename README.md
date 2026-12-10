@@ -1,6 +1,6 @@
 # Padel – rotations
 
-Appli web pour organiser les séances de padel en EPS : élèves inscrits avec leur niveau padel (1 à 10), rotations en double façon americano (partenaires qui tournent, repos équitables, matchs équilibrés en niveau), saisie des scores, classement, et niveaux qui s'ajustent après chaque séance.
+Appli web pour organiser les séances de padel en EPS : élèves inscrits avec leur niveau padel (0 à 10), rotations en double façon americano (partenaires qui tournent, repos équitables, matchs équilibrés en niveau), saisie des scores, classement, et niveaux qui s'ajustent après chaque séance.
 
 ## Utilisation
 
