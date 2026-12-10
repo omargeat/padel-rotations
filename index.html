@@ -113,6 +113,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tn{font:700 17px "Barlow Condensed",sans-serif;min-width:70px}.ts{margin-left:auto;font:700 17px "Barlow Condensed",sans-serif;color:var(--mut)}
 .chip{min-height:44px;padding:6px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--card);cursor:pointer;font-weight:600}.chip small{color:var(--mut);font-weight:500}
 .chip.sel{background:var(--acc);color:#13202d;border-color:#13202d}
+.ptog{border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600;min-height:28px;padding:2px 10px}
 .chk{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px;color:var(--ink);font-weight:400;cursor:pointer}.chk input{width:22px;height:22px;min-height:0;flex:none;margin-top:2px}
 </style>
 <section class="view" id="v-seance" hidden></section>
@@ -348,11 +349,12 @@ function newSession(){const g=G();if(!g)return;const prev=groupSessions()[0];
     if(!(prev.duree===50&&prev.tmin===10))for(const k of['duree','tmin','tours','toursAuto'])if(prev[k]!==undefined)s[k]=prev[k]}
   touch('sessions',s);cs=s.id;saveCur();return s}
 function presList(s){const m=eMap();return s.presents.filter(id=>m[id]).sort((a,b)=>m[b].cote-m[a].cote)}
-function poolsOf(s){const p=presList(s);if(s.npoules===1)return[p];const m=eMap(),n1=s.n1||defN1(p.length,p.map(id=>m[id].cote));return[p.slice(0,n1),p.slice(n1)]}
+function basePools(s){const p=presList(s);if(s.npoules===1)return[p];const m=eMap(),n1=s.n1||defN1(p.length,p.map(id=>m[id].cote));return[p.slice(0,n1),p.slice(n1)]}
+function poolsOf(s){const b=basePools(s);if(s.npoules===1||!s.pov)return b;const P=[[],[]];b.forEach((p,i)=>p.forEach(id=>P[s.pov[id]??i].push(id)));const m=eMap();return P.map(x=>x.sort((a,c)=>m[c].cote-m[a].cote))}
 function defN1(n,cotes){const a=Math.floor(n/2),b=Math.ceil(n/2);if(a===b||!cotes)return b;
   const sse=v=>{const m=v.reduce((s,x)=>s+x,0)/v.length;return v.reduce((s,x)=>s+(x-m)**2,0)};
   const cost=k=>sse(cotes.slice(0,k))+sse(cotes.slice(k));return cost(a)<cost(b)?a:b}
-const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,prio:s.prio,mix:s.mix,f:s.format||'shuffle',...(s.format==='fixe'?{tm:s.tmode,te:JSON.stringify(teamsOf(s))}:{})});
+const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,pov:s.npoules>1?JSON.stringify(s.pov||{}):'',prio:s.prio,mix:s.mix,f:s.format||'shuffle',...(s.format==='fixe'?{tm:s.tmode,te:JSON.stringify(teamsOf(s))}:{})});
 /* ---- doubles fixes : équipes ---- */
 function autoTeams(ids,mode){const m=eMap(),c=id=>m[id]?.cote??4,n=ids.length;if(n<2)return[];
   let base=[...ids],extra=null;if(n%2){const i=mode==='niv'?n-1:Math.floor(n/2);extra=base.splice(i,1)[0]}
@@ -399,7 +401,8 @@ function renderSeance(){
       <div><label for="s-date">Date</label><input id="s-date" type="date" value="${esc(s.date)}"></div>
       <div style="align-self:end"><button class="btn" id="s-new" style="width:100%">+ Nouvelle séance</button></div></div></div>
    <div class="card"><h2>Présents : ${s.presents.filter(id=>m[id]).length} / ${g.eleves.length}</h2><div class="acts" style="margin-top:0"><button class="mini" id="p-all">Tous présents</button><button class="mini" id="p-none">Aucun</button></div>
-     <div class="pres">${sorted(g).map(e=>{const on=s.presents.includes(e.id);return`<label class="pr${on?'':' off'}"><input type="checkbox" data-pr="${esc(e.id)}"${on?' checked':''}>${esc(e.nom)}${on&&s.npoules>1?` <span class="tag n${pi[e.id]+1}">P${pi[e.id]+1}</span>`:''}<span class="lvl">${e.todo?'?':f1(e.cote)}</span></label>`}).join('')}</div>
+     <div class="pres">${sorted(g).map(e=>{const on=s.presents.includes(e.id);return`<label class="pr${on?'':' off'}"><input type="checkbox" data-pr="${esc(e.id)}"${on?' checked':''}>${esc(e.nom)}${on&&s.npoules>1?` <button type="button" class="tag ptog n${pi[e.id]+1}" data-pt="${esc(e.id)}" aria-label="Changer ${esc(e.nom)} de poule">P${pi[e.id]+1} ⇄</button>`:''}<span class="lvl">${e.todo?'?':f1(e.cote)}</span></label>`}).join('')}</div>
+     ${s.npoules>1?'<p class="hint"><b>Touchez P1 ou P2 à côté d\'un élève pour le faire changer de poule</b> (forme du jour, blessure…).'+(s.pov&&Object.keys(s.pov).length?' <button class="mini" id="pov-reset">Revenir à la répartition par niveau</button>':'')+'</p>':''}
      <p class="hint">Un élève absent garde son niveau. Un nouvel inscrit s'ajoute dans l'onglet 1 avec le niveau que vous lui estimez.</p></div>
    <div class="card"><div class="row">
       <div><label for="f-ter">Terrains disponibles</label><div class="cnt"><button data-c="terrains" data-d="-1" aria-label="Un terrain de moins">−</button><input id="f-ter" data-f="terrains" inputmode="numeric" value="${s.terrains}"><button data-c="terrains" data-d="1" aria-label="Un terrain de plus">+</button></div></div>
@@ -430,13 +433,16 @@ $('v-seance').addEventListener('change',e=>{const s=SS(),t=e.target;if(!s)return
 function setF(s,f,v){
   if(f==='terrains')s.terrains=Math.max(1,Math.min(20,v));
   if(f==='tours'){s.tours=Math.max(1,Math.min(40,v));s.toursAuto=false}
-  if(f==='n1'){const n=presList(s).length;s.n1=Math.max(4,Math.min(n-4,v))}
+  if(f==='n1'){const n=presList(s).length;s.n1=Math.max(4,Math.min(n-4,v));s.pov={}}
   if(f==='duree'||f==='tmin'){s[f]=Math.max(0,v);{s.tours=Math.max(1,Math.floor(s.duree/Math.max(1,s.tmin)));s.toursAuto=true}}
   touch('sessions',s);renderSeance()}
 $('v-seance').addEventListener('click',e=>{const s=SS(),b=e.target.closest('button');if(!s||!b)return;
   if(b.dataset.c){const cur=b.dataset.c==='n1'?poolsOf(s)[0].length:s[b.dataset.c];setF(s,b.dataset.c,cur+(+b.dataset.d));return}
-  if(b.dataset.np){s.npoules=+b.dataset.np;s.mix=s.npoules===1;s.n1=0;touch('sessions',s);renderSeance();return}
+  if(b.dataset.np){s.npoules=+b.dataset.np;s.mix=s.npoules===1;s.n1=0;s.pov={};touch('sessions',s);renderSeance();return}
   if(b.dataset.pr2){s.prio=b.dataset.pr2;touch('sessions',s);renderSeance();return}
+  if(b.dataset.pt){e.preventDefault();const id=b.dataset.pt,base=basePools(s),cur=poolsOf(s).findIndex(p=>p.includes(id)),def=base.findIndex(p=>p.includes(id)),to=1-cur;
+    s.pov={...(s.pov||{})};if(to===def)delete s.pov[id];else s.pov[id]=to;s.teams=null;touch('sessions',s);renderSeance();return}
+  if(b.id==='pov-reset'){s.pov={};s.teams=null;touch('sessions',s);renderSeance();return}
   if(b.dataset.fmt){s.format=b.dataset.fmt;swapSel=null;touch('sessions',s);renderSeance();return}
   if(b.dataset.tm){s.tmode=b.dataset.tm;s.teams=null;swapSel=null;touch('sessions',s);renderSeance();return}
   if(b.id==='t-auto'){s.teams=null;swapSel=null;touch('sessions',s);renderSeance();return}
