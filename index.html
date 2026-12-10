@@ -343,8 +343,9 @@ function normL(c){const n=c.length,mu=c.reduce((s,v)=>s+v,0)/n,sd=Math.sqrt(c.re
 
 /* ---------- onglet 2 : séance du jour ---------- */
 function newSession(){const g=G();if(!g)return;const prev=groupSessions()[0];
-  const s={id:uid('s'),gid:cg,date:today(),terrains:2,npoules:1,n1:0,duree:50,tmin:10,tours:5,toursAuto:true,prio:'mix',mix:true,format:'shuffle',tmode:'bal',teams:null,presents:g.eleves.map(e=>e.id),plan:null,valid:null,ts:Date.now()};
-  if(prev)for(const k of['terrains','npoules','duree','tmin','tours','toursAuto','prio','mix','format','tmode'])if(prev[k]!==undefined)s[k]=prev[k];
+  const s={id:uid('s'),gid:cg,date:today(),terrains:2,npoules:1,n1:0,duree:90,tmin:8,tours:11,toursAuto:true,prio:'mix',mix:true,format:'shuffle',tmode:'bal',teams:null,presents:g.eleves.map(e=>e.id),plan:null,valid:null,ts:Date.now()};
+  if(prev){for(const k of['terrains','npoules','prio','mix','format','tmode'])if(prev[k]!==undefined)s[k]=prev[k];
+    if(!(prev.duree===50&&prev.tmin===10))for(const k of['duree','tmin','tours','toursAuto'])if(prev[k]!==undefined)s[k]=prev[k]}
   touch('sessions',s);cs=s.id;saveCur();return s}
 function presList(s){const m=eMap();return s.presents.filter(id=>m[id]).sort((a,b)=>m[b].cote-m[a].cote)}
 function poolsOf(s){const p=presList(s);if(s.npoules===1)return[p];const m=eMap(),n1=s.n1||defN1(p.length,p.map(id=>m[id].cote));return[p.slice(0,n1),p.slice(n1)]}
@@ -400,14 +401,15 @@ function renderSeance(){
    <div class="card"><h2>Présents : ${s.presents.filter(id=>m[id]).length} / ${g.eleves.length}</h2><div class="acts" style="margin-top:0"><button class="mini" id="p-all">Tous présents</button><button class="mini" id="p-none">Aucun</button></div>
      <div class="pres">${sorted(g).map(e=>{const on=s.presents.includes(e.id);return`<label class="pr${on?'':' off'}"><input type="checkbox" data-pr="${esc(e.id)}"${on?' checked':''}>${esc(e.nom)}${on&&s.npoules>1?` <span class="tag n${pi[e.id]+1}">P${pi[e.id]+1}</span>`:''}<span class="lvl">${e.todo?'?':f1(e.cote)}</span></label>`}).join('')}</div>
      <p class="hint">Un élève absent garde son niveau. Un nouvel inscrit s'ajoute dans l'onglet 1 avec le niveau que vous lui estimez.</p></div>
-   <div class="card"><label>Format de la séance</label><div class="seg" style="max-width:560px"><button data-fmt="shuffle" aria-pressed="${fx?'false':'true'}">Shuffle : partenaires qui changent</button><button data-fmt="fixe" aria-pressed="${fx}">Doubles fixes</button></div>
-     <p class="hint">${fx?'Les équipes de deux sont formées au début et restent les mêmes toute la séance ; ce sont les adversaires qui tournent.':'Chaque élève change de partenaire à chaque match (façon americano).'}</p></div>
-   ${fx?teamsCard(s):''}
    <div class="card"><div class="row">
       <div><label for="f-ter">Terrains disponibles</label><div class="cnt"><button data-c="terrains" data-d="-1" aria-label="Un terrain de moins">−</button><input id="f-ter" data-f="terrains" inputmode="numeric" value="${s.terrains}"><button data-c="terrains" data-d="1" aria-label="Un terrain de plus">+</button></div></div>
       <div><label>Poules</label><div class="seg"><button data-np="1" aria-pressed="${s.npoules===1}">1 poule</button><button data-np="2" aria-pressed="${s.npoules===2}">2 niveaux</button></div></div>
       ${s.npoules>1?`<div><label for="f-n1">Élèves en poule 1 (les plus forts)</label><div class="cnt"><button data-c="n1" data-d="-1" aria-label="Un de moins">−</button><input id="f-n1" data-f="n1" inputmode="numeric" value="${pools[0].length}"><button data-c="n1" data-d="1" aria-label="Un de plus">+</button></div></div>`:''}
-     </div><div class="row" style="margin-top:12px">
+     </div></div>
+   <div class="card"><label>Format de la séance</label><div class="seg" style="max-width:560px"><button data-fmt="shuffle" aria-pressed="${fx?'false':'true'}">Shuffle : partenaires qui changent</button><button data-fmt="fixe" aria-pressed="${fx}">Doubles fixes</button></div>
+     <p class="hint">${fx?'Les équipes de deux sont formées au début et restent les mêmes toute la séance ; ce sont les adversaires qui tournent.':'Chaque élève change de partenaire à chaque match (façon americano).'}</p></div>
+   ${fx?teamsCard(s):''}
+   <div class="card"><div class="row">
       <div><label for="f-duree">Temps de jeu (min)</label><input id="f-duree" data-f="duree" inputmode="numeric" value="${s.duree}"></div>
       <div><label for="f-tmin">Durée d'un tour (min)</label><input id="f-tmin" data-f="tmin" inputmode="numeric" value="${s.tmin}"></div>
       <div><label for="f-tours">Nombre de tours</label><div class="cnt"><button data-c="tours" data-d="-1" aria-label="Un tour de moins">−</button><input id="f-tours" data-f="tours" inputmode="numeric" value="${s.tours}"><button data-c="tours" data-d="1" aria-label="Un tour de plus">+</button></div></div></div>
