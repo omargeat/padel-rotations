@@ -108,6 +108,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pr .lvl{margin-left:auto;font:700 18px "Barlow Condensed",sans-serif;color:var(--mut)}
 .pr.off{opacity:.55}
 .tag{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--court);color:#fff;white-space:nowrap}.tag.n2{background:#f08a24}
+.teams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:8px}
+.team{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}
+.tn{font:700 17px "Barlow Condensed",sans-serif;min-width:70px}.ts{margin-left:auto;font:700 17px "Barlow Condensed",sans-serif;color:var(--mut)}
+.chip{min-height:44px;padding:6px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--card);cursor:pointer;font-weight:600}.chip small{color:var(--mut);font-weight:500}
+.chip.sel{background:var(--acc);color:#13202d;border-color:#13202d}
 .chk{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px;color:var(--ink);font-weight:400;cursor:pointer}.chk input{width:22px;height:22px;min-height:0;flex:none;margin-top:2px}
 </style>
 <section class="view" id="v-seance" hidden></section>
@@ -338,24 +343,52 @@ function normL(c){const n=c.length,mu=c.reduce((s,v)=>s+v,0)/n,sd=Math.sqrt(c.re
 
 /* ---------- onglet 2 : séance du jour ---------- */
 function newSession(){const g=G();if(!g)return;const prev=groupSessions()[0];
-  const s={id:uid('s'),gid:cg,date:today(),terrains:2,npoules:1,n1:0,duree:50,tmin:10,tours:5,toursAuto:true,prio:'mix',mix:true,presents:g.eleves.map(e=>e.id),plan:null,valid:null,ts:Date.now()};
-  if(prev)for(const k of['terrains','npoules','duree','tmin','tours','toursAuto','prio','mix'])s[k]=prev[k];
+  const s={id:uid('s'),gid:cg,date:today(),terrains:2,npoules:1,n1:0,duree:50,tmin:10,tours:5,toursAuto:true,prio:'mix',mix:true,format:'shuffle',tmode:'bal',teams:null,presents:g.eleves.map(e=>e.id),plan:null,valid:null,ts:Date.now()};
+  if(prev)for(const k of['terrains','npoules','duree','tmin','tours','toursAuto','prio','mix','format','tmode'])if(prev[k]!==undefined)s[k]=prev[k];
   touch('sessions',s);cs=s.id;saveCur();return s}
 function presList(s){const m=eMap();return s.presents.filter(id=>m[id]).sort((a,b)=>m[b].cote-m[a].cote)}
 function poolsOf(s){const p=presList(s);if(s.npoules===1)return[p];const m=eMap(),n1=s.n1||defN1(p.length,p.map(id=>m[id].cote));return[p.slice(0,n1),p.slice(n1)]}
 function defN1(n,cotes){const a=Math.floor(n/2),b=Math.ceil(n/2);if(a===b||!cotes)return b;
   const sse=v=>{const m=v.reduce((s,x)=>s+x,0)/v.length;return v.reduce((s,x)=>s+(x-m)**2,0)};
   const cost=k=>sse(cotes.slice(0,k))+sse(cotes.slice(k));return cost(a)<cost(b)?a:b}
-const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,prio:s.prio,mix:s.mix});
+const sig=s=>({p:[...s.presents].sort().join(),t:s.terrains,tours:s.tours,np:s.npoules,n1:s.npoules>1?(s.n1||0):0,prio:s.prio,mix:s.mix,f:s.format||'shuffle',...(s.format==='fixe'?{tm:s.tmode,te:JSON.stringify(teamsOf(s))}:{})});
+/* ---- doubles fixes : équipes ---- */
+function autoTeams(ids,mode){const m=eMap(),c=id=>m[id]?.cote??4,n=ids.length;if(n<2)return[];
+  let base=[...ids],extra=null;if(n%2){const i=mode==='niv'?n-1:Math.floor(n/2);extra=base.splice(i,1)[0]}
+  const T=[];if(mode==='niv')for(let i=0;i<base.length;i+=2)T.push([base[i],base[i+1]]);else for(let i=0;i<base.length/2;i++)T.push([base[i],base[base.length-1-i]]);
+  if(extra){if(mode==='niv'||!T.length)T[T.length-1].push(extra);else{const st=T.map(t=>c(t[0])+c(t[1]));T[st.indexOf(Math.min(...st))].push(extra)}}
+  return T}
+function teamsOf(s){const pools=poolsOf(s);return pools.map((p,pi)=>{const t=s.teams?.[pi],flat=t?t.flat():[];
+  return t&&flat.length===p.length&&p.every(id=>flat.includes(id))&&t.every(x=>x.length>=2)?t:autoTeams(p,s.tmode||'bal')})}
+function tStrength(t,c){const v=t.map(id=>c[id]??4);return v.reduce((a,b)=>a+b,0)*2/v.length}
+function tPlayers(t,k){return t.length===2?[t[0],t[1]]:[t[k%3],t[(k+1)%3]]}
+function buildT(n,c,T,L,Wb,ini){
+  const O=ini?ini.O.map(r=>[...r]):Array.from({length:n},()=>Array(n).fill(0)),rested=ini?[...ini.rested]:Array(n).fill(0),last=ini?[...ini.last]:Array(n).fill(-9),rounds=[];let tot=0;
+  const k=Math.min(c,Math.floor(n/2)),nr=n-2*k,pc=(a,b)=>50*(O[a][b]**2+O[a][b])+Wb*(L[a]-L[b])**2;
+  for(let r=0;r<T;r++){const ord=shuffle([...Array(n).keys()]).sort((x,y)=>rested[x]-rested[y]||last[x]-last[y]);
+    const rest=ord.slice(0,nr),play=ord.slice(nr);let best=null,bc=1e18;
+    for(let t=0;t<300;t++){shuffle(play);let cost=0;const ms=[];for(let q=0;q<k;q++){const a=play[2*q],b=play[2*q+1];cost+=pc(a,b);ms.push([a,b])}if(cost<bc){bc=cost;best=ms}}
+    tot+=bc;for(const[a,b]of best){O[a][b]++;O[b][a]++}for(const i of rest){rested[i]++;last[i]=r}rounds.push({m:best,r:rest})}
+  return{rounds,cost:tot}}
+function scheduleT(n,c,T,L,Wb,ini){let best=null;for(let s=0;s<40;s++){const b=buildT(n,c,T,L,Wb,ini);if(!best||b.cost<best.cost)best=b}return best.rounds}
+function teamRounds(rs,teams,pi,off,cnt){return rs.map(r=>{const m=[],rr=[];r.m.forEach(([a,b],mi)=>{const pa=tPlayers(teams[a],cnt[a]++),pb=tPlayers(teams[b],cnt[b]++);
+    m.push({p:pi,t:off+mi+1,a:pa,b:pb,ta:a,tb:b,sa:'',sb:''});for(const[ti,pl]of[[a,pa],[b,pb]])for(const id of teams[ti])if(!pl.includes(id))rr.push([pi,id])});
+  r.r.forEach(ti=>teams[ti].forEach(id=>rr.push([pi,id])));return{m,r:rr}})}
+let swapSel=null;
+function teamsCard(s){const m=eMap(),T=teamsOf(s);
+  return`<div class="card"><h2>Équipes</h2><div class="row" style="margin-bottom:10px"><div><label>Composition automatique</label><div class="seg"><button data-tm="bal" aria-pressed="${(s.tmode||'bal')==='bal'}">Équilibrées : un fort + un moins fort</button><button data-tm="niv" aria-pressed="${s.tmode==='niv'}">Même niveau : forts ensemble</button></div></div></div>
+   <p class="hint" style="margin:0 0 10px">Pour échanger deux élèves, touchez l'un puis l'autre.${s.teams?' <button class="mini" id="t-auto">Revenir à la composition automatique</button>':''}</p>
+   ${T.map((tp,pi)=>`${T.length>1?`<h3 style="margin:10px 0 6px;font-size:19px">Poule ${pi+1}</h3>`:''}<div class="teams">${tp.map((t,ti)=>`<div class="team"><span class="tn">Équipe ${ti+1}</span>${t.map((id,k)=>`<button class="chip${swapSel&&swapSel.pi===pi&&swapSel.id===id?' sel':''}" data-sw="${pi}" data-sid="${esc(id)}">${esc(m[id]?.nom||'?')} <small>${m[id]?.todo?'?':f1(m[id]?.cote??4)}</small></button>`).join('')}<span class="ts">${f1(t.reduce((a,id)=>a+(m[id]?.cote??4),0)/t.length*2)}</span>${t.length===3?'<span class="hint" style="margin:0;width:100%">Équipe de 3 : à chaque match, deux jouent et le troisième se repose, à tour de rôle.</span>':''}</div>`).join('')}</div>`).join('')}</div>`}
 function renderSeance(){
   const g=G();if(!g){$('v-seance').innerHTML='<div class="empty">Créez d\'abord un groupe dans « Élèves inscrits ».</div>';return}
   if(!g.eleves.length){$('v-seance').innerHTML='<div class="empty">Ajoutez d\'abord les élèves inscrits dans l\'onglet 1.</div>';return}
   let s=SS();if(!s||s.gid!==cg){const l=groupSessions();s=l[0]?store.sessions[l[0].id]:newSession();cs=s.id;saveCur()}
   const ls=groupSessions();if(!ls.find(x=>x.id===s.id))ls.unshift(s);
-  const m=eMap(),pools=poolsOf(s),sizes=pools.map(p=>p.length),cs_=alloc(sizes,s.terrains);let off=0;
+  const m=eMap(),pools=poolsOf(s),sizes=pools.map(p=>p.length),cs_=alloc(sizes,s.terrains),fx=s.format==='fixe';let off=0;
   const infos=pools.map((p,i)=>{const n=p.length,c=cs_[i],k=Math.min(c,Math.floor(n/4)),nr=n-4*k;let h;
     if(n<4)h=`<div class="info bad">${s.npoules>1?'Poule '+(i+1)+' : ':''}il faut au moins 4 joueurs.</div>`;
     else if(!c)h=`<div class="info bad">${s.npoules>1?'Poule '+(i+1)+' : ':''}pas de terrain disponible, ajoutez-en un.</div>`;
+    else if(fx){const tn=Math.floor(n/2),kt=Math.min(c,Math.floor(tn/2)),per=kt*2*s.tours/tn;h=`<div class="info">${s.npoules>1?`<span class="tag n${i+1}">Poule ${i+1}</span> `:''}<b>${tn}</b> équipe${tn>1?'s':''}${n%2?' (dont une de 3)':''} · Terrain${c>1?'s':''} <b>${off+1}${c>1?'–'+(off+c):''}</b> · <b>${kt}</b> match${kt>1?'s':''} par tour · <b>${tn-2*kt}</b> équipe${tn-2*kt>1?'s':''} au repos par tour · ≈ <b>${Number.isInteger(per)?per:per.toFixed(1).replace('.',',')}</b> matchs par équipe${tn===2?'<br><b class="dn">Deux équipes seulement : elles se rencontreront à chaque tour.</b> Une poule unique ou plus d\'élèves par poule donne plus de variété.':''}</div>`}
     else{const per=k*4*s.tours/n;h=`<div class="info">${s.npoules>1?`<span class="tag n${i+1}">Poule ${i+1}</span> ${n} élèves (niveaux ${f1(m[p[n-1]].cote)} à ${f1(m[p[0]].cote)}) · `:''}Terrain${c>1?'s':''} <b>${off+1}${c>1?'–'+(off+c):''}</b> · <b>${k}</b> match${k>1?'s':''} par tour · <b>${nr}</b> au repos par tour · ≈ <b>${Number.isInteger(per)?per:per.toFixed(1).replace('.',',')}</b> matchs par élève</div>`}
     off+=c;return h});
   const free=s.terrains-cs_.reduce((a,b)=>a+b,0),pi={};pools.forEach((p,i)=>p.forEach(id=>pi[id]=i));
@@ -367,6 +400,9 @@ function renderSeance(){
    <div class="card"><h2>Présents : ${s.presents.filter(id=>m[id]).length} / ${g.eleves.length}</h2><div class="acts" style="margin-top:0"><button class="mini" id="p-all">Tous présents</button><button class="mini" id="p-none">Aucun</button></div>
      <div class="pres">${sorted(g).map(e=>{const on=s.presents.includes(e.id);return`<label class="pr${on?'':' off'}"><input type="checkbox" data-pr="${esc(e.id)}"${on?' checked':''}>${esc(e.nom)}${on&&s.npoules>1?` <span class="tag n${pi[e.id]+1}">P${pi[e.id]+1}</span>`:''}<span class="lvl">${e.todo?'?':f1(e.cote)}</span></label>`}).join('')}</div>
      <p class="hint">Un élève absent garde son niveau. Un nouvel inscrit s'ajoute dans l'onglet 1 avec le niveau que vous lui estimez.</p></div>
+   <div class="card"><label>Format de la séance</label><div class="seg" style="max-width:560px"><button data-fmt="shuffle" aria-pressed="${fx?'false':'true'}">Shuffle : partenaires qui changent</button><button data-fmt="fixe" aria-pressed="${fx}">Doubles fixes</button></div>
+     <p class="hint">${fx?'Les équipes de deux sont formées au début et restent les mêmes toute la séance ; ce sont les adversaires qui tournent.':'Chaque élève change de partenaire à chaque match (façon americano).'}</p></div>
+   ${fx?teamsCard(s):''}
    <div class="card"><div class="row">
       <div><label for="f-ter">Terrains disponibles</label><div class="cnt"><button data-c="terrains" data-d="-1" aria-label="Un terrain de moins">−</button><input id="f-ter" data-f="terrains" inputmode="numeric" value="${s.terrains}"><button data-c="terrains" data-d="1" aria-label="Un terrain de plus">+</button></div></div>
       <div><label>Poules</label><div class="seg"><button data-np="1" aria-pressed="${s.npoules===1}">1 poule</button><button data-np="2" aria-pressed="${s.npoules===2}">2 niveaux</button></div></div>
@@ -375,9 +411,9 @@ function renderSeance(){
       <div><label for="f-duree">Temps de jeu (min)</label><input id="f-duree" data-f="duree" inputmode="numeric" value="${s.duree}"></div>
       <div><label for="f-tmin">Durée d'un tour (min)</label><input id="f-tmin" data-f="tmin" inputmode="numeric" value="${s.tmin}"></div>
       <div><label for="f-tours">Nombre de tours</label><div class="cnt"><button data-c="tours" data-d="-1" aria-label="Un tour de moins">−</button><input id="f-tours" data-f="tours" inputmode="numeric" value="${s.tours}"><button data-c="tours" data-d="1" aria-label="Un tour de plus">+</button></div></div></div>
-     <div style="margin-top:12px"><label>Priorité</label><div class="seg"><button data-pr2="var" aria-pressed="${s.prio==='var'}">Varier les partenaires</button><button data-pr2="mix" aria-pressed="${s.prio==='mix'}">Compromis</button><button data-pr2="equi" aria-pressed="${s.prio==='equi'}">Matchs équilibrés</button></div>
-     <p class="hint">Un match est équilibré quand les deux duos ont le même total de niveaux. « Matchs équilibrés » accepte que des duos se reforment ; « Varier les partenaires » l'évite à tout prix.</p>
-     <label class="chk"><input type="checkbox" id="f-mix"${s.mix?' checked':''}> <span><b>Mélanger les niveaux sur chaque terrain</b><br>Évite de mettre les quatre plus forts sur un terrain et les quatre plus faibles sur l'autre. Utile en poule unique, inutile avec deux poules de niveau.</span></label></div>
+     <div style="margin-top:12px"><label>Priorité</label><div class="seg"><button data-pr2="var" aria-pressed="${s.prio==='var'}">${fx?'Varier les adversaires':'Varier les partenaires'}</button><button data-pr2="mix" aria-pressed="${s.prio==='mix'}">Compromis</button><button data-pr2="equi" aria-pressed="${s.prio==='equi'}">Matchs équilibrés</button></div>
+     <p class="hint">${fx?'« Matchs équilibrés » fait surtout se rencontrer des équipes de niveau proche, quitte à rejouer contre la même équipe ; « Varier les adversaires » fait rencontrer le plus d\'équipes différentes possible.':'Un match est équilibré quand les deux duos ont le même total de niveaux. « Matchs équilibrés » accepte que des duos se reforment ; « Varier les partenaires » l\'évite à tout prix.'}</p>
+     <label class="chk"${fx?' hidden':''}><input type="checkbox" id="f-mix"${s.mix?' checked':''}> <span><b>Mélanger les niveaux sur chaque terrain</b><br>Évite de mettre les quatre plus forts sur un terrain et les quatre plus faibles sur l'autre. Utile en poule unique, inutile avec deux poules de niveau.</span></label></div>
      ${infos.join('')}${free>0?`<div class="info">${free} terrain${free>1?'s':''} ne servir${free>1?'ont':'a'} pas : pas assez de joueurs.</div>`:''}</div>
    <div class="acts"><button class="btn pri" id="gen">${s.plan?'Régénérer les matchs':'Générer les matchs'}</button><span class="msg" id="genmsg" role="status">${stale?'Les réglages ou les présents ont changé depuis la génération : régénérez.':''}${s.valid?' Séance déjà validée.':''}</span></div>`;
   $('s-sel').onchange=e=>{cs=e.target.value;saveCur();renderAll()};
@@ -399,6 +435,14 @@ $('v-seance').addEventListener('click',e=>{const s=SS(),b=e.target.closest('butt
   if(b.dataset.c){const cur=b.dataset.c==='n1'?poolsOf(s)[0].length:s[b.dataset.c];setF(s,b.dataset.c,cur+(+b.dataset.d));return}
   if(b.dataset.np){s.npoules=+b.dataset.np;s.mix=s.npoules===1;s.n1=0;touch('sessions',s);renderSeance();return}
   if(b.dataset.pr2){s.prio=b.dataset.pr2;touch('sessions',s);renderSeance();return}
+  if(b.dataset.fmt){s.format=b.dataset.fmt;swapSel=null;touch('sessions',s);renderSeance();return}
+  if(b.dataset.tm){s.tmode=b.dataset.tm;s.teams=null;swapSel=null;touch('sessions',s);renderSeance();return}
+  if(b.id==='t-auto'){s.teams=null;swapSel=null;touch('sessions',s);renderSeance();return}
+  if(b.dataset.sw!==undefined){const pi=+b.dataset.sw,id=b.dataset.sid;
+    if(!swapSel||swapSel.pi!==pi){swapSel={pi,id};renderSeance();return}
+    if(swapSel.id===id){swapSel=null;renderSeance();return}
+    const T=teamsOf(s).map(p=>p.map(t=>[...t])),tp=T[pi];for(const t of tp)for(let k=0;k<t.length;k++){if(t[k]===swapSel.id)t[k]=id;else if(t[k]===id)t[k]=swapSel.id}
+    s.teams=T;swapSel=null;touch('sessions',s);renderSeance();return}
   if(b.id==='p-all'){s.presents=G().eleves.map(x=>x.id);s.n1=0;touch('sessions',s);renderSeance()}
   if(b.id==='p-none'){s.presents=[];touch('sessions',s);renderSeance()}});
 function generate(s){
@@ -410,10 +454,13 @@ function generate(s){
   if(has&&!btn.classList.contains('warn')){btn.classList.add('warn');btn.textContent='Confirmer : les scores saisis seront effacés';return}
   btn.disabled=true;$('genmsg').textContent='Calcul des rotations…';
   setTimeout(()=>{
-    const tours=Array.from({length:s.tours},()=>({m:[],r:[]}));let off=0;
+    const tours=Array.from({length:s.tours},()=>({m:[],r:[]}));let off=0;const c0={},names={};for(const p of pools)for(const id of p){c0[id]=m[id].cote;names[id]=m[id].nom}
+    if(s.format==='fixe'){const TE=teamsOf(s);
+      TE.forEach((teams,pi)=>{const rs=scheduleT(teams.length,cs_[pi],s.tours,normL(teams.map(t=>tStrength(t,c0))),W[s.prio]);
+        teamRounds(rs,teams,pi,off,teams.map(()=>0)).forEach((r,ti)=>{tours[ti].m.push(...r.m);tours[ti].r.push(...r.r)});off+=cs_[pi]});
+      s.plan={sig:sig(s),format:'fixe',teams:TE,pools,c0,names,tours};touch('sessions',s);renderAll();show('plan');return}
     pools.forEach((p,pi)=>{const rs=schedule(p.length,cs_[pi],s.tours,normL(p.map(id=>m[id].cote)),W[s.prio],s.mix?WM[s.prio]:0);
       rs.forEach((r,ti)=>{r.m.forEach((x,mi)=>tours[ti].m.push({p:pi,t:off+mi+1,a:x.a.map(i=>p[i]),b:x.b.map(i=>p[i]),sa:'',sb:''}));r.r.forEach(i=>tours[ti].r.push([pi,p[i]]))});off+=cs_[pi]});
-    const c0={},names={};for(const p of pools)for(const id of p){c0[id]=m[id].cote;names[id]=m[id].nom}
     s.plan={sig:sig(s),pools,c0,names,tours};touch('sessions',s);renderAll();show('plan');
   },30)}
 
@@ -425,12 +472,13 @@ function renderPlan(){
   const s=SS();
   $('chg-bar').hidden=!(s&&s.gid===cg&&s.plan);if(!s?.plan||s.gid!==cg)$('chg').innerHTML='';
   if(!s||s.gid!==cg||!s.plan){$('plan').innerHTML='<div class="empty">Aucun match pour cette séance. Cochez les présents dans « Séance du jour » puis générez les matchs.</div>';$('equity').innerHTML='';return}
-  const multi=s.npoules>1;
-  $('plan').innerHTML=`<p style="margin:0 0 12px;font-weight:600">Séance du ${esc(fmtD(s.date))}${s.valid?' · <span class="up">validée</span>':''}</p><div class="tours">`+s.plan.tours.map((t,ti)=>{const done=t.m.length&&t.m.every(x=>x.sa!==''&&x.sb!=='');
+  const multi=s.npoules>1,fx=s.plan.format==='fixe',TE=s.plan.teams;
+  $('plan').innerHTML=`<p style="margin:0 0 12px;font-weight:600">Séance du ${esc(fmtD(s.date))} · ${fx?'doubles fixes':'shuffle'}${s.valid?' · <span class="up">validée</span>':''}</p>`+
+   (fx?`<div class="card" style="margin-bottom:14px"><h2>Équipes</h2>${TE.map((tp,pi)=>`${TE.length>1?`<h3 style="margin:8px 0 4px;font-size:18px">Poule ${pi+1}</h3>`:''}<div class="teams">${tp.map((t,ti)=>`<div class="team"${s.plan.tact&&!s.plan.tact[pi].includes(ti)?' style="opacity:.5"':''}><span class="tn">Équipe ${ti+1}</span>${esc(t.map(id=>nmE(id,s)).join(' + '))}${s.plan.tact&&!s.plan.tact[pi].includes(ti)?' <small>(ne joue plus)</small>':''}</div>`).join('')}</div>`).join('')}</div>`:'')+`<div class="tours">`+s.plan.tours.map((t,ti)=>{const done=t.m.length&&t.m.every(x=>x.sa!==''&&x.sb!=='');
     const rp=s.plan.pools.map((_,pi)=>t.r.filter(r=>r[0]===pi).map(r=>nmE(r[1],s)));
     return`<article class="tour${done?' done':''}"><div class="th"><h3>Tour ${ti+1}</h3><span>${done?'✓ terminé':tLabel(s,ti)}</span></div>`+
     t.m.map((x,mi)=>{const fin=x.sa!==''&&x.sb!=='',bl=balOf(s,x);
-      return`<div class="match"><div class="mh">Terrain ${x.t}${multi?` <span class="tag n${x.p+1}">Poule ${x.p+1}</span>`:''}<span class="bal g${bl.cls}" title="Somme des niveaux de chaque duo">${bl.cls===0?'équilibré':'écart '+f1(bl.g)} · ${f1(bl.la)} / ${f1(bl.lb)}</span></div>`+
+      return`<div class="match"><div class="mh">Terrain ${x.t}${multi?` <span class="tag n${x.p+1}">Poule ${x.p+1}</span>`:''}${fx&&x.ta!==undefined?` · Équipe ${x.ta+1} contre Équipe ${x.tb+1}`:''}<span class="bal g${bl.cls}" title="Somme des niveaux de chaque duo">${bl.cls===0?'équilibré':'écart '+f1(bl.g)} · ${f1(bl.la)} / ${f1(bl.lb)}</span></div>`+
       ['a','b'].map(k=>`<div class="duo ${k}${fin&&(k==='a'?+x.sa>+x.sb:+x.sb>+x.sa)?' win':''}"><div class="nm">${esc(nmE(x[k][0],s))}<br>${esc(nmE(x[k][1],s))}</div><div class="sc"><button data-t="${ti}" data-m="${mi}" data-s="${k}" data-d="-1" aria-label="Un jeu de moins">−</button><input class="num" inputmode="numeric" data-t="${ti}" data-m="${mi}" data-s="${k}" value="${esc(x['s'+k])}" aria-label="Jeux gagnés"><button data-t="${ti}" data-m="${mi}" data-s="${k}" data-d="1" aria-label="Un jeu de plus">+</button></div></div>`).join('')+`</div>`}).join('')+
     (t.r.length?`<div class="rest">Repos : `+rp.map((l,pi)=>l.length?(multi?'P'+(pi+1)+' – ':'')+'<b>'+l.map(esc).join(', ')+'</b>':'').filter(Boolean).join(' · ')+`</div>`:'')+`</article>`}).join('')+`</div>`;
   renderEquity();
@@ -449,7 +497,18 @@ function stats(s,pi){const st={};for(const id of s.plan.pools[pi])st[id]={id,j:0
       for(const[k,o]of[['a','b'],['b','a']])for(const q of[0,1]){const me=st[x[k][q]],pa=x[k][1-q];if(!me)continue;me.j++;me.part.add(pa);me.pm[pa]=(me.pm[pa]||0)+1;
         if(fin){me.joues++;me.jg+=+x['s'+k];me.jp+=+x['s'+o];if(+x['s'+k]>+x['s'+o])me.v++}}}}
   return Object.values(st)}
+function teamStats(s,pi){const tp=s.plan.teams[pi],st=tp.map((t,i)=>({i,t,j:0,rep:0,opp:new Set(),om:{},v:0,jg:0,jp:0,joues:0}));
+  for(const t of s.plan.tours){const on=new Set();for(const x of t.m){if(x.p!==pi||x.ta===undefined)continue;on.add(x.ta);on.add(x.tb);const fin=x.sa!==''&&x.sb!=='';
+      for(const[me,ot,k,o]of[[x.ta,x.tb,'a','b'],[x.tb,x.ta,'b','a']]){const q=st[me];if(!q)continue;q.j++;q.opp.add(ot);q.om[ot]=(q.om[ot]||0)+1;if(fin){q.joues++;q.jg+=+x['s'+k];q.jp+=+x['s'+o];if(+x['s'+k]>+x['s'+o])q.v++}}}
+    st.forEach(q=>{if(!on.has(q.i))q.rep++})}
+  return st}
 function renderEquity(){const s=SS();
+  if(s.plan.format==='fixe'){$('equity').innerHTML=s.plan.teams.map((tp,pi)=>{const st=teamStats(s,pi);let rep=0,nr=0;for(const q of st)for(const v of Object.values(q.om))if(v>1){nr++;rep=Math.max(rep,v)}
+    const g=[0,0,0];for(const t of s.plan.tours)for(const x of t.m){if(x.p!==pi)continue;const b=balOf(s,x);g[b.g<=0.5?0:b.g<=1?1:2]++}
+    return`${s.npoules>1?`<h3 style="margin:14px 0 6px;font-size:20px">Poule ${pi+1}</h3>`:''}<p style="margin:0 0 4px">${nr?Math.round(nr/2)+' rencontre'+(nr>2?'s':'')+' entre deux mêmes équipes se répète'+(nr>2?'nt':'')+' (jusqu\'à '+rep+' fois).':'✓ Aucune équipe ne rencontre deux fois la même.'}</p>
+    <p style="margin:0 0 8px">Équilibre : <b>${g[0]}</b> match${g[0]>1?'s':''} équilibré${g[0]>1?'s':''} (écart ≤ 0,5), <b>${g[1]}</b> avec un écart de 0,5 à 1, <b>${g[2]}</b> au-delà de 1.</p>
+    <div class="scroll"><table><thead><tr><th>Équipe</th><th class="n">Niveau</th><th class="n">Matchs</th><th class="n">Repos</th><th class="n">Adversaires différents</th></tr></thead><tbody>`+
+    st.map(q=>`<tr><td><b>${q.i+1}</b> · ${esc(q.t.map(id=>nmE(id,s)).join(' + '))}</td><td class="n">${f1(tStrength(q.t,s.plan.c0))}</td><td class="n">${q.j}</td><td class="n">${q.rep}</td><td class="n">${q.opp.size} / ${tp.length-1}</td></tr>`).join('')+`</tbody></table></div>`}).join('');return}
   $('equity').innerHTML=s.plan.pools.map((p,pi)=>{const st=stats(s,pi),c=s.plan.c0;
     const nd=new Set();let rep=0;for(const x of st)for(const[k,v]of Object.entries(x.pm))if(v>1){nd.add([x.id,k].sort().join());rep=Math.max(rep,v)}
     const g=[0,0,0],tt=[];for(const t of s.plan.tours)for(const x of t.m){if(x.p!==pi)continue;const b=balOf(s,x);g[b.g<=0.5?0:b.g<=1?1:2]++;tt.push(b.la+b.lb)}
@@ -459,8 +518,9 @@ function renderEquity(){const s=SS();
     <p style="margin:0 0 8px">Mixité : total des 4 niveaux sur un terrain entre <b>${f1(Math.min(...tt))}</b> et <b>${f1(Math.max(...tt))}</b> (moyenne de la poule : ${f1(mu)}).</p>
     <div class="scroll"><table><thead><tr><th>Élève</th><th class="n">Niveau</th><th class="n">Matchs</th><th class="n">Repos</th><th class="n">Partenaires différents</th></tr></thead><tbody>`+
     st.sort((a,b)=>c[b.id]-c[a.id]).map(x=>`<tr><td>${esc(nmE(x.id,s))}</td><td class="n">${f1(c[x.id])}</td><td class="n">${x.j}</td><td class="n">${x.rep}</td><td class="n">${x.part.size}</td></tr>`).join('')+`</tbody></table></div>`}).join('')}
-function planText(s){const multi=s.npoules>1;let out=(G()?.nom||'Padel')+' – séance du '+fmtD(s.date)+'\n';
-  s.plan.tours.forEach((t,ti)=>{out+=`\nTour ${ti+1}\n`;for(const x of t.m)out+=`  Terrain ${x.t}${multi?' (poule '+(x.p+1)+')':''} : ${duoTxt(s,x.a)}  contre  ${duoTxt(s,x.b)}${x.sa!==''?`  (${x.sa}-${x.sb})`:''}\n`;
+function planText(s){const multi=s.npoules>1,fx=s.plan.format==='fixe';let out=(G()?.nom||'Padel')+' – séance du '+fmtD(s.date)+(fx?' – doubles fixes':'')+'\n';
+  if(fx)s.plan.teams.forEach((tp,pi)=>{out+=`\nÉquipes${multi?' poule '+(pi+1):''} :\n`+tp.map((t,i)=>`  Équipe ${i+1} : ${t.map(id=>nmE(id,s)).join(' + ')}`).join('\n')+'\n'});
+  s.plan.tours.forEach((t,ti)=>{out+=`\nTour ${ti+1}\n`;for(const x of t.m)out+=`  Terrain ${x.t}${multi?' (poule '+(x.p+1)+')':''} : ${fx&&x.ta!==undefined?'Équipe '+(x.ta+1)+' ('+duoTxt(s,x.a)+')  contre  Équipe '+(x.tb+1)+' ('+duoTxt(s,x.b)+')':duoTxt(s,x.a)+'  contre  '+duoTxt(s,x.b)}${x.sa!==''?`  (${x.sa}-${x.sb})`:''}\n`;
     if(t.r.length)out+='  Repos : '+t.r.map(r=>nmE(r[1],s)).join(', ')+'\n'});return out}
 /* ---- arrivée / départ en cours de séance ---- */
 function firstFree(s){const i=s.plan.tours.findIndex(t=>t.m.every(x=>x.sa===''&&x.sb===''));return i<0?s.plan.tours.length:i}
@@ -488,6 +548,24 @@ function replan(s,k,ids){
   if(actP.some(p=>p.length<4))return'Chaque poule doit garder au moins 4 élèves présents.';
   const cs_=alloc(actP.map(p=>p.length),s.terrains);if(cs_.some(c=>!c))return'Pas assez de terrains pour toutes les poules.';
   const T=s.plan.tours.length,hist=s.plan.tours.slice(0,k),tours=Array.from({length:T-k},()=>({m:[],r:[]}));let off=0;
+  if(s.plan.format==='fixe'){const AS=new Set(act),TE=s.plan.teams.map(tp=>tp.map(t=>[...t]));
+    // équipes complètes conservées ; élèves isolés (partenaire parti) et arrivants regroupés en nouvelles équipes
+    for(let pi=0;pi<actP.length;pi++){const tp=TE[pi],inT=new Set(tp.flat());let act_=[],loose=[];
+      tp.forEach((t,i)=>{if(s.plan.tact&&!s.plan.tact[pi].includes(i))return;const on=t.filter(id=>AS.has(id));if(on.length===t.length)act_.push(i);else if(on.length>=2){tp.push(on);act_.push(tp.length-1)}else loose.push(...on)});
+      loose.push(...actP[pi].filter(id=>!inT.has(id)));loose.sort((x,y)=>c0[y]-c0[x]);
+      if(loose.length===1){const st=act_.map(i=>tStrength(tp[i],c0)),w=act_[st.indexOf(Math.min(...st))];if(w===undefined)return'Pas assez d\'élèves pour former deux équipes.';
+        if(tp[w].length>=3)return'Impossible de placer '+nmE(loose[0],s)+' : formez les équipes à la main en régénérant la séance.';tp.push([...tp[w],loose[0]]);act_=act_.filter(i=>i!==w);act_.push(tp.length-1)}
+      else if(loose.length>1)for(const t of autoTeams(loose,'bal')){tp.push(t);act_.push(tp.length-1)}
+      if(act_.length<2)return'Chaque poule doit garder au moins deux équipes.';
+      const LT=act_.map(i=>tp[i]),n=LT.length,ini={O:Array.from({length:n},()=>Array(n).fill(0)),rested:Array(n).fill(0),last:Array(n).fill(-9)};
+      hist.forEach((t,ti)=>{const on=new Set();for(const x of t.m){if(x.p!==pi)continue;LT.forEach((tt,i)=>{if(tt.some(id=>x.a.includes(id)||x.b.includes(id)))on.add(i)});
+          LT.forEach((ti_,i)=>LT.forEach((tj,j)=>{if(i<j&&((ti_.some(id=>x.a.includes(id))&&tj.some(id=>x.b.includes(id)))||(ti_.some(id=>x.b.includes(id))&&tj.some(id=>x.a.includes(id))))){ini.O[i][j]++;ini.O[j][i]++}}))}
+        for(let i=0;i<n;i++)if(!on.has(i)){ini.rested[i]++;ini.last[i]=ti-k}});
+      const rs=scheduleT(n,cs_[pi],T-k,normL(LT.map(t=>tStrength(t,c0))),W[s.prio],ini);
+      teamRounds(rs,LT,pi,off,LT.map(()=>0)).forEach((r,ti)=>{for(const x of r.m){x.ta=act_[x.ta];x.tb=act_[x.tb]}tours[ti].m.push(...r.m);tours[ti].r.push(...r.r)});off+=cs_[pi];
+      (s.plan.tact??=TE.map(t=>t.map((_,i)=>i)))[pi]=act_}
+    s.plan.teams=TE;s.plan.tours=[...hist,...tours];s.plan.pools=pools;s.plan.active=act;
+    const extra=act.filter(id=>!s.presents.includes(id));s.presents=[...s.presents,...extra];s.plan.sig=sig(s);touch('sessions',s);return null}
   actP.forEach((p,pi)=>{const n=p.length,ix={};p.forEach((id,i)=>ix[id]=i);
     const ini={P:Array.from({length:n},()=>Array(n).fill(0)),O:Array.from({length:n},()=>Array(n).fill(0)),rested:Array(n).fill(0),last:Array(n).fill(-9)};
     hist.forEach((t,ti)=>{const on=new Set();for(const x of t.m){if(x.p!==pi)continue;const a=x.a.map(id=>ix[id]),b=x.b.map(id=>ix[id]);[...a,...b].forEach(i=>i!==undefined&&on.add(i));
@@ -544,8 +622,11 @@ function renderRank(){
   if($('v-ok'))$('v-ok').onclick=()=>{applyD(pend,1);s.valid={d:pend,h:scoreHash(s),at:Date.now()};touch('sessions',s);renderAll()};
   if($('v-re'))$('v-re').onclick=()=>{applyD(s.valid.d,-1);const d=deltas(s);applyD(d,1);s.valid={d,h:scoreHash(s),at:Date.now()};touch('sessions',s);renderAll()};
   if($('v-undo'))$('v-undo').onclick=e=>{const b=e.target;if(!b.classList.contains('warn')){b.classList.add('warn');b.textContent='Confirmer l\'annulation';return}applyD(s.valid.d,-1);s.valid=null;touch('sessions',s);renderAll()};
+  const teamTbl=pi=>{if(s.plan.format!=='fixe')return'';const st=teamStats(s,pi).map(q=>({...q,moy:q.joues?q.jg/q.joues:0})).sort((a,b)=>b.v-a.v||b.moy-a.moy||(b.jg-b.jp)-(a.jg-a.jp));
+    return`<h3 style="margin:4px 0 8px;font-size:20px">Équipes</h3><div class="scroll" style="margin-bottom:14px"><table><thead><tr><th class="n">#</th><th>Équipe</th><th class="n">Matchs</th><th class="n">V</th><th class="n">Jeux +/−</th><th class="n">Moy./match</th></tr></thead><tbody>`+
+    st.map((q,i)=>`<tr><td class="n rk">${q.joues?i+1:'–'}</td><td><b>Équipe ${q.i+1}</b> · ${esc(q.t.map(id=>nmE(id,s)).join(' + '))}</td><td class="n">${q.joues}</td><td class="n">${q.v}</td><td class="n">${q.jg}/${q.jp}</td><td class="n" style="font-weight:700">${f1(q.moy)}</td></tr>`).join('')+`</tbody></table></div><h3 style="margin:4px 0 8px;font-size:20px">Élèves</h3>`};
   $('rank').innerHTML=s.plan.pools.map((p,pi)=>{const c=s.plan.c0,st=stats(s,pi).map(x=>({...x,moy:x.joues?x.jg/x.joues:0})).sort((a,b)=>b.moy-a.moy||(b.jg-b.jp)-(a.jg-a.jp)||b.v-a.v);
-    return`<div class="card"><h2>${s.npoules>1?'Poule '+(pi+1):'Classement de la séance'}</h2><div class="scroll"><table><thead><tr><th class="n">#</th><th>Élève</th><th class="n">Matchs</th><th class="n">V</th><th class="n">Jeux +/−</th><th class="n">Moy./match</th><th class="n">Niveau</th></tr></thead><tbody>`+
+    return`<div class="card"><h2>${s.npoules>1?'Poule '+(pi+1):'Classement de la séance'}</h2>${teamTbl(pi)}<div class="scroll"><table><thead><tr><th class="n">#</th><th>Élève</th><th class="n">Matchs</th><th class="n">V</th><th class="n">Jeux +/−</th><th class="n">Moy./match</th><th class="n">Niveau</th></tr></thead><tbody>`+
     st.map((x,i)=>{const d=D[x.id]||0;return`<tr><td class="n rk">${x.joues?i+1:'–'}</td><td><button class="lk" data-fi="${esc(x.id)}">${esc(nmE(x.id,s))}</button></td><td class="n">${x.joues}</td><td class="n">${x.v}</td><td class="n">${x.jg}/${x.jp}</td><td class="n" style="font-weight:700">${f1(x.moy)}</td><td class="n">${f1(c[x.id])} → <b>${f1(clampL(c[x.id]+d))}</b> <span class="${d>0.04?'up':d<-0.04?'dn':''}">${Math.abs(d)<0.05?'':'('+sgn(d)+')'}</span></td></tr>`}).join('')+`</tbody></table></div></div>`}).join('');
 }
 
